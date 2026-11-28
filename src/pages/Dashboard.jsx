@@ -128,6 +128,7 @@ export default function Dashboard() {
       )}
 
       <AppUpdatesCard req={req} />
+      <SundaySchoolPremiumCard req={req} />
 
       {/* Two-column body */}
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -315,6 +316,57 @@ function AppUpdatesCard({ req }) {
         className={force === false ? 'btn-primary shrink-0' : 'btn-ghost shrink-0'}
       >
         {saving ? 'Saving…' : force === false ? 'Turn on' : 'Turn off'}
+      </button>
+    </div>
+  );
+}
+
+// Makes the Sunday School Manual (all age groups, Android + iPhone) a Premium
+// book, or free again (backend routes/appConfig.js → sunday_school_premium).
+function SundaySchoolPremiumCard({ req }) {
+  const [on, setOn]         = useState(null);   // null = loading / unknown
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg]       = useState('');
+
+  useEffect(() => {
+    req('/api/app-config')
+      .then((c) => setOn(c.sunday_school_premium === true))
+      .catch(() => setMsg('Could not read the current setting (the backend may not be deployed yet).'));
+  }, [req]);
+
+  const toggle = async () => {
+    const next = !on;
+    if (next && !window.confirm('Make Sunday School Premium? Users without the Premium plan will be asked to subscribe before opening any lesson.')) return;
+    setSaving(true);
+    setMsg('');
+    try {
+      const c = await req('/api/admin/app-config', 'PUT', { sunday_school_premium: next });
+      setOn(c.sunday_school_premium === true);
+      setMsg('Saved. Phones pick this up the next time the app opens or comes back to the foreground.');
+    } catch (e) {
+      setMsg(e.message || 'Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-semibold text-ink">Sunday School is Premium</h2>
+        <p className="mt-1 text-sm text-zinc-500">
+          {on
+            ? 'On — every age group needs the Premium plan, on Android and iPhone. Free users see a Premium badge and the subscribe page.'
+            : 'Off — the Sunday School Manual is free for everyone (with ads).'}
+        </p>
+        {msg && <p className="mt-1 text-xs font-medium text-zinc-600">{msg}</p>}
+      </div>
+      <button
+        onClick={toggle}
+        disabled={on === null || saving}
+        className={on ? 'btn-ghost shrink-0' : 'btn-primary shrink-0'}
+      >
+        {saving ? 'Saving…' : on ? 'Make it free' : 'Make it Premium'}
       </button>
     </div>
   );
