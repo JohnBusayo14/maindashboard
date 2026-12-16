@@ -77,7 +77,7 @@ export default function VictoryMonth() {
       setDays(d);
       setVigils(v);
     } catch (e) {
-      toast.error(e.message || 'Failed to load Victory Month content.');
+      toast.error(e.message || 'Failed to load Prayer Bulletin content.');
     } finally {
       setLoading(false);
     }
@@ -156,7 +156,7 @@ export default function VictoryMonth() {
           <div className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
             Content · Devotional Books
           </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Victory Month Prayer</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Prayer Bulletin</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500">
             Edit the 30-day prayer bulletin and group vigil guides shown inside
             the GOFAMINT mobile app. Pick any day or vigil below to open its
@@ -489,7 +489,7 @@ function ThemeHero({ meta, summary }) {
       <div className="relative grid items-center gap-6 sm:grid-cols-3">
         <div className="sm:col-span-2">
           <div className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-white/80">
-            {meta.year} · VICTORY MONTH
+            {meta.year} · PRAYER BULLETIN
           </div>
           <div className="mt-2 text-[26px] font-extrabold tracking-tight leading-tight">
             {meta.theme}

@@ -30,12 +30,19 @@ const CATEGORIES = [
   { id: 'all',          label: 'All categories' },
 ];
 
+// Books that can be granted from "Grant access" alongside the Sunday School
+// categories. `id` is the book's slug in subscribed_books.
+const GRANTABLE_BOOKS = [
+  { id: 'victory_month_prayer', label: 'Prayer Bulletin' },
+];
+const BOOK_OPTION_PREFIX = 'book:';
+
 // Pretty-print a book SKU slug for the per-book pills. Falls back to a
 // title-cased version of the slug so books added later still read cleanly
 // without a code change here.
 const BOOK_LABELS = {
   all:                  'All books',
-  victory_month_prayer: 'Victory Month',
+  victory_month_prayer: 'Prayer Bulletin',
   sunday_school:        'Sunday School',
   teacher_manual:       'Teacher Manual',
 };
@@ -382,6 +389,9 @@ function GrantModal({ onClose, onSaved, req, toast }) {
   const [category, setCategory] = useState('all');
   const [plan, setPlan]         = useState('all');
   const [saving, setSaving]     = useState(false);
+  const grantBook = category.startsWith(BOOK_OPTION_PREFIX)
+    ? GRANTABLE_BOOKS.find((b) => BOOK_OPTION_PREFIX + b.id === category)
+    : null;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -393,15 +403,18 @@ function GrantModal({ onClose, onSaved, req, toast }) {
     setSaving(true);
     try {
       const expiry = new Date(Date.now() + days * 86400000);
-      await req('/api/admin/grant-access', 'POST', {
-        email:                email.trim().toLowerCase(),
-        days:                 parseInt(days, 10),
-        reference:            `MANUAL_${Date.now()}`,
-        expiry_date:          expiry.toISOString(),
-        subscribed_category:  category,
-        plan_type:            plan,
-      });
-      toast.success(`Granted ${days} days to ${email}.`);
+      const base = {
+        email:       email.trim().toLowerCase(),
+        days:        parseInt(days, 10),
+        reference:   `MANUAL_${Date.now()}`,
+        expiry_date: expiry.toISOString(),
+      };
+      await req('/api/admin/grant-access', 'POST', grantBook
+        ? { ...base, book_id: grantBook.id }
+        : { ...base, subscribed_category: category, plan_type: plan });
+      toast.success(grantBook
+        ? `Granted ${grantBook.label} for ${days} days to ${email}.`
+        : `Granted ${days} days to ${email}.`);
       onSaved();
     } catch (err) {
       toast.error(err.message || 'Grant failed.');
@@ -447,17 +460,19 @@ function GrantModal({ onClose, onSaved, req, toast }) {
             onChange={(e) => setDays(e.target.value)}
           />
         </div>
-        <div>
-          <label className="label">Plan</label>
-          <select
-            className="input"
-            value={plan}
-            onChange={(e) => setPlan(e.target.value)}
-          >
-            <option value="single">Single</option>
-            <option value="all">All</option>
-          </select>
-        </div>
+        {!grantBook && (
+          <div>
+            <label className="label">Plan</label>
+            <select
+              className="input"
+              value={plan}
+              onChange={(e) => setPlan(e.target.value)}
+            >
+              <option value="single">Single</option>
+              <option value="all">All</option>
+            </select>
+          </div>
+        )}
         <div className="sm:col-span-2">
           <label className="label">Category</label>
           <select
@@ -465,10 +480,22 @@ function GrantModal({ onClose, onSaved, req, toast }) {
             value={category}
             onChange={(e) => setCategory(e.target.value)}
           >
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>{c.label}</option>
-            ))}
+            <optgroup label="Sunday School">
+              {CATEGORIES.map((c) => (
+                <option key={c.id} value={c.id}>{c.label}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Books">
+              {GRANTABLE_BOOKS.map((b) => (
+                <option key={b.id} value={BOOK_OPTION_PREFIX + b.id}>{b.label}</option>
+              ))}
+            </optgroup>
           </select>
+          {grantBook && (
+            <p className="mt-1.5 text-xs text-zinc-500">
+              Unlocks the {grantBook.label} in the app. The user keeps any other access they already have.
+            </p>
+          )}
         </div>
       </form>
     </Modal>

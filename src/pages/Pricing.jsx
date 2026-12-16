@@ -9,9 +9,9 @@ import { useToast } from '../components/Toast.jsx';
 // book SKU on the server doesn't require touching the dashboard.
 const PLAN_META = {
   single: { label: 'Sunday School — one age group', tag: 'IN APP', accent: 'from-brand-50 to-white', pill: 'text-brand-700  bg-brand-50', sub: 'Price of ONE age group (Children, Intermediate, Youth or Adult) while Sunday School is paid. Each group is bought separately; users can buy more than one.' },
-  all:    { label: 'Gospelar Premium', tag: 'IN APP', accent: 'from-violet-50 to-white',  pill: 'text-violet-700 bg-violet-50',   sub: 'Removes all ads and unlocks Victory Month Prayer + every premium book. Does not include Sunday School age groups.' },
+  all:    { label: 'Gospelar Premium', tag: 'IN APP', accent: 'from-violet-50 to-white',  pill: 'text-violet-700 bg-violet-50',   sub: 'Removes all ads and unlocks Prayer Bulletin + every premium book. Does not include Sunday School age groups.' },
   book_victory_month_prayer: {
-    label: 'Victory Month Prayer Book',
+    label: 'Prayer Bulletin (book)',
     tag:   'LEGACY',
     accent:'from-amber-50 to-white',
     pill:  'text-amber-700 bg-amber-50',

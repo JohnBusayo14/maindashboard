@@ -49,7 +49,7 @@ const sortBooks = (rows) => [...rows].sort((a, b) =>
 // Used when the books list can't be loaded, so content stays reachable.
 const FALLBACK_BOOKS = [
   { id: 'ss', slug: 'sunday-school', title: 'Sunday School Manual', available: true },
-  { id: 'vm', slug: VICTORY_BOOK_SLUG, title: 'Victory Month Prayer Bulletin', available: true },
+  { id: 'vm', slug: VICTORY_BOOK_SLUG, title: 'Prayer Bulletin', available: true },
   { id: 'hb', slug: 'hymn_book', title: 'Gospel Hymn Book', available: true },
 ];
 
@@ -158,7 +158,7 @@ export default function Layout() {
       const b = groups.find((g) => String(g.book.id) === m[1]);
       if (b) return b.book.title;
     }
-    if (pathname.startsWith('/victory')) return 'Victory Month';
+    if (pathname.startsWith('/victory')) return 'Prayer Bulletin';
     const s = SECTIONS.flatMap((x) => x.items).find((i) => pathMatches(pathname, i.to));
     return s?.label || 'Dashboard';
   }, [pathname, groups]);

@@ -197,7 +197,7 @@ export default function VictoryVigilEditor() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link to="/victory" className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-600 hover:text-brand-700">
-            <ArrowLeft className="h-3 w-3" /> Victory Month
+            <ArrowLeft className="h-3 w-3" /> Prayer Bulletin
           </Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">
             {isNew ? 'New vigil guide' : `${form.title || 'Vigil'} editor`}
