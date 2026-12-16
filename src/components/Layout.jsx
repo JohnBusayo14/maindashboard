@@ -1,64 +1,167 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutGrid, Library, BookOpen, BookMarked, Zap, Music2, CalendarDays, Languages,
   CreditCard, DollarSign, ShieldCheck, Building2, Trophy, Megaphone, Quote,
-  Search, MoreHorizontal, LogOut, ChevronsUpDown, Flame, Clapperboard, KeyRound, Landmark, Bell, Gift,
+  Search, MoreHorizontal, LogOut, ChevronsUpDown, ChevronRight, Flame, Clapperboard,
+  KeyRound, Landmark, Bell, Gift, Users, Settings2, Sparkles, ListOrdered, Plus,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
+import { makeReq } from '../api.js';
+import { useToast } from './Toast.jsx';
+import BookFormModal from './BookFormModal.jsx';
+import { VICTORY_BOOK_SLUG } from '../pages/victory/victoryData.js';
 
-const NAV = [
-  { section: 'Content',  items: [
-    { to: '/',             icon: LayoutGrid,   label: 'Dashboard' },
-    { to: '/books',        icon: BookMarked,   label: 'Books' },
-    { to: '/units',        icon: Library,      label: 'Units' },
-    { to: '/lessons',      icon: BookOpen,     label: 'Lessons' },
-    { to: '/quizzes',      icon: Zap,          label: 'Quizzes' },
-    { to: '/hymns',        icon: Music2,       label: 'Hymns' },
-    { to: '/quarter-info', icon: CalendarDays, label: 'Quarter Info' },
+// ─────────────────────────────────────────────────────────────────────────────
+// Sidebar. The library is one group per book (loaded from /api/books), each
+// with the pages that edit that book's content underneath it:
+//   Sunday School Manual → Units, Lessons, Quizzes, Quarter Info, Bible Verses
+//   Victory Month        → its dedicated editor
+//   Gospel Hymn Book     → Hymns
+//   any other book       → Manage (full editor) + Entries
+// plus "Book settings" (details, cover, availability) on every book.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SUNDAY_SCHOOL_LINKS = [
+  { to: '/units',        icon: Library,      label: 'Units' },
+  { to: '/lessons',      icon: BookOpen,     label: 'Lessons' },
+  { to: '/quizzes',      icon: Zap,          label: 'Quizzes' },
+  { to: '/quarter-info', icon: CalendarDays, label: 'Quarter Info' },
+  { to: '/bible-verses', icon: Quote,        label: 'Bible Verses' },
+];
+
+const isSundaySchool = (b) => b.slug === 'sunday-school';
+
+function bookLinks(b) {
+  if (isSundaySchool(b))           return SUNDAY_SCHOOL_LINKS;
+  if (b.slug === VICTORY_BOOK_SLUG) return [{ to: '/victory', icon: Flame, label: 'Prayer days & vigils' }];
+  if (b.slug === 'hymn_book')       return [{ to: '/hymns', icon: Music2, label: 'Hymns' }];
+  return [
+    { to: `/books/${b.id}/manage`,  icon: Sparkles,    label: 'Manage content' },
+    { to: `/books/${b.id}/entries`, icon: ListOrdered, label: 'Entries' },
+  ];
+}
+
+// Sunday School first, then the app's own order.
+const sortBooks = (rows) => [...rows].sort((a, b) =>
+  (isSundaySchool(b) - isSundaySchool(a)) || ((a.sort_order ?? 100) - (b.sort_order ?? 100)) || (a.id - b.id));
+
+// Used when the books list can't be loaded, so content stays reachable.
+const FALLBACK_BOOKS = [
+  { id: 'ss', slug: 'sunday-school', title: 'Sunday School Manual', available: true },
+  { id: 'vm', slug: VICTORY_BOOK_SLUG, title: 'Victory Month Prayer Bulletin', available: true },
+  { id: 'hb', slug: 'hymn_book', title: 'Gospel Hymn Book', available: true },
+];
+
+const SECTIONS = [
+  { section: 'App content', items: [
     { to: '/translations', icon: Languages,    label: 'Translations' },
-    { to: '/bible-verses', icon: Quote,        label: 'Bible Verses' },
-    { to: '/victory',      icon: Flame,        label: 'Victory Month' },
     { to: '/videos',       icon: Clapperboard, label: 'Video Library' },
   ]},
+  { section: 'Users', items: [
+    { to: '/users',        icon: Users,        label: 'All Users' },
+    { to: '/accounts',     icon: KeyRound,     label: 'Passwords & Devices' },
+  ]},
   { section: 'Commerce', items: [
-    { to: '/subscribers',  icon: CreditCard,   label: 'Subscribers' },
+    { to: '/subscribers',    icon: CreditCard, label: 'Subscribers' },
     { to: '/bank-transfers', icon: Landmark,   label: 'Bank Transfers' },
-    { to: '/pricing',      icon: DollarSign,   label: 'Pricing' },
-    { to: '/banners',      icon: Megaphone,    label: 'Ad Banners' },
+    { to: '/pricing',        icon: DollarSign, label: 'Pricing' },
+    { to: '/banners',        icon: Megaphone,  label: 'Ad Banners' },
   ]},
   { section: 'Engagement', items: [
-    { to: '/notifications', icon: Bell,       label: 'App Notifications' },
-    { to: '/rewards',       icon: Gift,       label: 'Rewards' },
-  ]},
-  { section: 'Users', items: [
-    { to: '/accounts',     icon: KeyRound,     label: 'Accounts' },
+    { to: '/notifications', icon: Bell, label: 'App Notifications' },
+    { to: '/rewards',       icon: Gift, label: 'Rewards' },
   ]},
   { section: 'Churches', items: [
-    { to: '/approvals',    icon: ShieldCheck,  label: 'Approvals' },
-    { to: '/churches',     icon: Building2,    label: 'Churches' },
+    { to: '/approvals', icon: ShieldCheck, label: 'Approvals' },
+    { to: '/churches',  icon: Building2,   label: 'Churches' },
   ]},
   { section: 'Insights', items: [
-    { to: '/leaderboard',  icon: Trophy,       label: 'Leaderboard' },
+    { to: '/leaderboard', icon: Trophy, label: 'Leaderboard' },
   ]},
 ];
 
-const FLAT = NAV.flatMap(s => s.items);
+const linkClass = ({ isActive }) =>
+  `group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] font-medium transition ` +
+  (isActive ? 'bg-zinc-150 text-ink' : 'text-zinc-600 hover:bg-zinc-100 hover:text-ink');
+
+function NavItem({ it, nested }) {
+  const Icon = it.icon;
+  return (
+    <NavLink to={it.to} end={it.to === '/'} className={(s) => linkClass(s) + (nested ? ' text-[13px]' : '')}>
+      <Icon className={nested ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'} />
+      <span className="truncate">{it.label}</span>
+    </NavLink>
+  );
+}
+
+const pathMatches = (pathname, to) => pathname === to || pathname.startsWith(to + '/');
 
 export default function Layout() {
-  const { signOut, role } = useAuth();
+  const { signOut, role, api, key } = useAuth();
+  const req   = useMemo(() => makeReq(api, key), [api, key]);
+  const toast = useToast();
   const { pathname } = useLocation();
   const [q, setQ] = useState('');
 
-  const filtered = useMemo(() => {
-    if (!q.trim()) return NAV;
-    const term = q.toLowerCase();
-    return NAV
-      .map(s => ({ ...s, items: s.items.filter(i => i.label.toLowerCase().includes(term)) }))
-      .filter(s => s.items.length);
-  }, [q]);
+  const [books, setBooks]       = useState(null);    // null = loading
+  const [open, setOpen]         = useState({});      // book id → expanded
+  const [editing, setEditing]   = useState(null);    // book row in the settings modal
+  const [creating, setCreating] = useState(false);
 
-  const current = FLAT.find(i => i.to === pathname) || FLAT[0];
+  const loadBooks = useCallback(async () => {
+    try {
+      const data = await req('/api/books?include=unavailable');
+      setBooks(Array.isArray(data) && data.length ? sortBooks(data) : FALLBACK_BOOKS);
+    } catch {
+      setBooks(FALLBACK_BOOKS);
+    }
+  }, [req]);
+  useEffect(() => { loadBooks(); }, [loadBooks]);
+
+  const groups = useMemo(
+    () => (books || FALLBACK_BOOKS).map((b) => ({ book: b, links: bookLinks(b) })),
+    [books],
+  );
+
+  // Open the book whose page is showing.
+  useEffect(() => {
+    const hit = groups.find((g) => g.links.some((l) => pathMatches(pathname, l.to)));
+    if (hit) setOpen((o) => (o[hit.book.id] ? o : { ...o, [hit.book.id]: true }));
+  }, [pathname, groups]);
+
+  const term = q.trim().toLowerCase();
+  const visibleGroups = useMemo(() => {
+    if (!term) return groups;
+    return groups
+      .map((g) => (g.book.title.toLowerCase().includes(term)
+        ? g
+        : { ...g, links: g.links.filter((l) => l.label.toLowerCase().includes(term)) }))
+      .filter((g) => g.links.length);
+  }, [groups, term]);
+  const visibleSections = useMemo(() => {
+    if (!term) return SECTIONS;
+    return SECTIONS
+      .map((s) => ({ ...s, items: s.items.filter((i) => i.label.toLowerCase().includes(term)) }))
+      .filter((s) => s.items.length);
+  }, [term]);
+
+  // Page title: "Book › Page" inside a book, else the menu label.
+  const title = useMemo(() => {
+    if (pathname === '/') return 'Dashboard';
+    for (const g of groups) {
+      const l = g.links.find((x) => pathMatches(pathname, x.to));
+      if (l) return `${g.book.title} › ${l.label}`;
+    }
+    const m = pathname.match(/^\/books\/(\d+)\//);
+    if (m) {
+      const b = groups.find((g) => String(g.book.id) === m[1]);
+      if (b) return b.book.title;
+    }
+    if (pathname.startsWith('/victory')) return 'Victory Month';
+    const s = SECTIONS.flatMap((x) => x.items).find((i) => pathMatches(pathname, i.to));
+    return s?.label || 'Dashboard';
+  }, [pathname, groups]);
 
   return (
     <div className="flex min-h-screen bg-white">
@@ -103,31 +206,71 @@ export default function Layout() {
 
         {/* Nav */}
         <nav className="flex-1 overflow-y-auto px-2 py-3">
-          {filtered.map((section) => (
+          {(!term || 'dashboard'.includes(term)) && (
+            <div className="mb-4">
+              <NavItem it={{ to: '/', icon: LayoutGrid, label: 'Dashboard' }} />
+            </div>
+          )}
+
+          {/* Library: one group per book */}
+          {visibleGroups.length > 0 && (
+            <div className="mb-4">
+              <div className="flex items-center justify-between px-2 pb-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Library</span>
+                <button
+                  onClick={() => setCreating(true)}
+                  className="inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 hover:text-ink"
+                  title="Add a new book to the app library"
+                >
+                  <Plus className="h-3 w-3" /> New book
+                </button>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                {visibleGroups.map(({ book, links }) => {
+                  const expanded = !!term || !!open[book.id];
+                  const real = Number.isFinite(book.id);
+                  return (
+                    <div key={book.id}>
+                      <button
+                        onClick={() => setOpen((o) => ({ ...o, [book.id]: !o[book.id] }))}
+                        className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13.5px] font-semibold text-ink hover:bg-zinc-100"
+                        aria-expanded={expanded}
+                      >
+                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-400 transition-transform ${expanded ? 'rotate-90' : ''}`} />
+                        <span className="text-[15px] leading-none">{book.cover_emoji || <BookMarked className="h-4 w-4" />}</span>
+                        <span className="truncate">{book.title}</span>
+                        {book.available === false && (
+                          <span className="ml-auto shrink-0 rounded bg-amber-50 px-1 text-[9px] font-bold uppercase text-amber-700">Soon</span>
+                        )}
+                      </button>
+                      {expanded && (
+                        <div className="ml-[15px] mt-0.5 mb-1 flex flex-col gap-0.5 border-l border-zinc-200 pl-2">
+                          {links.map((l) => <NavItem key={l.to} it={l} nested />)}
+                          {real && (
+                            <button
+                              onClick={() => setEditing(book)}
+                              className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-[13px] font-medium text-zinc-600 hover:bg-zinc-100 hover:text-ink"
+                            >
+                              <Settings2 className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">Book settings</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {visibleSections.map((section) => (
             <div key={section.section} className="mb-4">
               <div className="px-2 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                 {section.section}
               </div>
               <div className="flex flex-col gap-0.5">
-                {section.items.map((it) => {
-                  const Icon = it.icon;
-                  return (
-                    <NavLink
-                      key={it.to}
-                      to={it.to}
-                      end={it.to === '/'}
-                      className={({ isActive }) =>
-                        `group flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13.5px] font-medium transition ` +
-                        (isActive
-                          ? 'bg-zinc-150 text-ink'
-                          : 'text-zinc-600 hover:bg-zinc-100 hover:text-ink')
-                      }
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span className="truncate">{it.label}</span>
-                    </NavLink>
-                  );
-                })}
+                {section.items.map((it) => <NavItem key={it.to} it={it} />)}
               </div>
             </div>
           ))}
@@ -149,9 +292,7 @@ export default function Layout() {
         {/* Topbar */}
         <header className="sticky top-0 z-10 flex h-14 items-center justify-between border-b border-zinc-200 bg-white/80 px-5 backdrop-blur">
           <div className="flex items-center gap-2">
-            <h1 className="text-[15px] font-semibold text-ink tracking-tight">
-              {current?.label || 'Dashboard'}
-            </h1>
+            <h1 className="text-[15px] font-semibold text-ink tracking-tight">{title}</h1>
           </div>
           <div className="flex items-center gap-2">
             <button className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100" title="More">
@@ -165,6 +306,16 @@ export default function Layout() {
           <Outlet />
         </div>
       </main>
+
+      {(creating || editing) && (
+        <BookFormModal
+          initial={editing}
+          onClose={() => { setCreating(false); setEditing(null); }}
+          onSaved={() => { setCreating(false); setEditing(null); loadBooks(); }}
+          req={req}
+          toast={toast}
+        />
+      )}
     </div>
   );
 }

@@ -41,7 +41,7 @@ export default function BookEntries() {
       // Fetch the book metadata + entries in parallel.
       const all = await req('/api/books?include=unavailable');
       const found = (all || []).find((b) => String(b.id) === String(bookId));
-      if (!found) { toast.error('Book not found.'); nav('/books'); return; }
+      if (!found) { toast.error('Book not found.'); nav('/'); return; }
       // Victory Month has its own dedicated editor at /victory — keep this
       // generic page out of the loop so admins don't end up editing the same
       // content from two surfaces. Old bookmarks land in the right place.
@@ -83,8 +83,8 @@ export default function BookEntries() {
     <div className="px-6 py-6 lg:px-8 lg:py-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link to="/books" className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-ink">
-            <ChevronLeft className="h-3.5 w-3.5" /> Back to Books
+          <Link to="/" className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-ink">
+            <ChevronLeft className="h-3.5 w-3.5" /> Back to Dashboard
           </Link>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink">
             {book?.title || 'Loading…'}

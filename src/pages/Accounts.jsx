@@ -107,7 +107,7 @@ export default function Accounts() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Users</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Accounts</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Passwords &amp; Devices</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500">
             When someone taps <b>Forgot password?</b> in the app, they're told to contact you. Find their
             account here, reset the password and send it to them — they change it under <b>Settings → Change Password</b>.

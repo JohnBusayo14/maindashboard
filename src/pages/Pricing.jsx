@@ -8,8 +8,8 @@ import { useToast } from '../components/Toast.jsx';
 // map still render via the generic fallback in metaFor() — so adding a new
 // book SKU on the server doesn't require touching the dashboard.
 const PLAN_META = {
-  single: { label: 'Single Category (legacy)', tag: 'NOT SOLD', accent: 'from-brand-50 to-white', pill: 'text-brand-700  bg-brand-50', sub: 'No longer sold in the app — kept for existing subscribers.' },
-  all:    { label: 'Gospelar Premium', tag: 'IN APP', accent: 'from-violet-50 to-white',  pill: 'text-violet-700 bg-violet-50',   sub: 'The only plan sold in the app: removes all ads and unlocks Victory Month Prayer + every premium book.' },
+  single: { label: 'Sunday School — one age group', tag: 'IN APP', accent: 'from-brand-50 to-white', pill: 'text-brand-700  bg-brand-50', sub: 'Price of ONE age group (Children, Intermediate, Youth or Adult) while Sunday School is paid. Each group is bought separately; users can buy more than one.' },
+  all:    { label: 'Gospelar Premium', tag: 'IN APP', accent: 'from-violet-50 to-white',  pill: 'text-violet-700 bg-violet-50',   sub: 'Removes all ads and unlocks Victory Month Prayer + every premium book. Does not include Sunday School age groups.' },
   book_victory_month_prayer: {
     label: 'Victory Month Prayer Book',
     tag:   'LEGACY',

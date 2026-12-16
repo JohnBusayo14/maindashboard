@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Library, BookOpen, CreditCard, Trophy, ArrowUpRight, RefreshCcw } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 
@@ -321,27 +322,38 @@ function AppUpdatesCard({ req }) {
   );
 }
 
-// Makes the Sunday School Manual (all age groups, Android + iPhone) a Premium
-// book, or free again (backend routes/appConfig.js → sunday_school_premium).
+// Makes the Sunday School Manual paid for NEW accounts, one age group per
+// payment, or free again (backend routes/appConfig.js → sunday_school_premium;
+// turning it on stamps sunday_school_paid_since = now).
 function SundaySchoolPremiumCard({ req }) {
   const [on, setOn]         = useState(null);   // null = loading / unknown
+  const [since, setSince]   = useState(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg]       = useState('');
 
+  const apply = (c) => {
+    setOn(c.sunday_school_premium === true);
+    setSince(c.sunday_school_paid_since || null);
+  };
+
   useEffect(() => {
     req('/api/app-config')
-      .then((c) => setOn(c.sunday_school_premium === true))
+      .then(apply)
       .catch(() => setMsg('Could not read the current setting (the backend may not be deployed yet).'));
   }, [req]);
 
   const toggle = async () => {
     const next = !on;
-    if (next && !window.confirm('Make Sunday School Premium? Users without the Premium plan will be asked to subscribe before opening any lesson.')) return;
+    if (next && !window.confirm(
+      'Make Sunday School paid for new users?\n\n'
+      + 'Accounts created from now on will pay for each age group (Children, Intermediate, Youth, Adult) separately. '
+      + 'Everyone who already has an account keeps Sunday School free.',
+    )) return;
+    if (!next && !window.confirm('Make Sunday School free for everyone again? If you switch it back on later, the new-user cut-off starts again from that day.')) return;
     setSaving(true);
     setMsg('');
     try {
-      const c = await req('/api/admin/app-config', 'PUT', { sunday_school_premium: next });
-      setOn(c.sunday_school_premium === true);
+      apply(await req('/api/admin/app-config', 'PUT', { sunday_school_premium: next }));
       setMsg('Saved. Phones pick this up the next time the app opens or comes back to the foreground.');
     } catch (e) {
       setMsg(e.message || 'Failed to save.');
@@ -350,13 +362,19 @@ function SundaySchoolPremiumCard({ req }) {
     }
   };
 
+  const sinceLabel = since
+    ? new Date(since).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })
+    : null;
+
   return (
     <div className="mt-4 card flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold text-ink">Sunday School is Premium</h2>
+        <h2 className="text-[15px] font-semibold text-ink">Sunday School is paid for new users</h2>
         <p className="mt-1 text-sm text-zinc-500">
           {on
-            ? 'On — every age group needs the Premium plan, on Android and iPhone. Free users see a Premium badge and the subscribe page.'
+            ? <>On — accounts created {sinceLabel ? <>after <b>{sinceLabel}</b></> : 'from now'} pay for each age group separately
+                (price: <Link to="/pricing" className="font-semibold text-brand-600 hover:underline">Pricing → Sunday School</Link>).
+                Older accounts keep it free. Premium does not include Sunday School.</>
             : 'Off — the Sunday School Manual is free for everyone (with ads).'}
         </p>
         {msg && <p className="mt-1 text-xs font-medium text-zinc-600">{msg}</p>}
@@ -366,7 +384,7 @@ function SundaySchoolPremiumCard({ req }) {
         disabled={on === null || saving}
         className={on ? 'btn-ghost shrink-0' : 'btn-primary shrink-0'}
       >
-        {saving ? 'Saving…' : on ? 'Make it free' : 'Make it Premium'}
+        {saving ? 'Saving…' : on ? 'Make it free' : 'Make it paid for new users'}
       </button>
     </div>
   );

@@ -14,13 +14,13 @@ import BankTransfers from './pages/BankTransfers.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Subscribers  from './pages/Subscribers.jsx';
 import Accounts     from './pages/Accounts.jsx';
+import Users        from './pages/Users.jsx';
 import Rewards      from './pages/Rewards.jsx';
 import QuarterInfo  from './pages/QuarterInfo.jsx';
 import Translations from './pages/Translations.jsx';
 import Leaderboard  from './pages/Leaderboard.jsx';
 import Approvals    from './pages/Approvals.jsx';
 import Churches     from './pages/Churches.jsx';
-import Books        from './pages/Books.jsx';
 import BookEntries  from './pages/BookEntries.jsx';
 import BookManage   from './pages/BookManage.jsx';
 import Videos       from './pages/Videos.jsx';
@@ -53,6 +53,7 @@ export default function App() {
         <Route path="quarter-info" element={<QuarterInfo />} />
         <Route path="translations" element={<Translations />} />
         <Route path="subscribers"  element={<Subscribers />} />
+        <Route path="users"        element={<Users />} />
         <Route path="accounts"     element={<Accounts />} />
         <Route path="rewards"      element={<Rewards />} />
         <Route path="pricing"      element={<Pricing />} />
@@ -60,7 +61,7 @@ export default function App() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="approvals"    element={<Approvals />} />
         <Route path="churches"            element={<Churches />} />
-        <Route path="books"                 element={<Books />} />
+        <Route path="books"                 element={<Navigate to="/" replace />} />
         <Route path="books/:bookId/manage"  element={<BookManage />} />
         <Route path="books/:bookId/entries" element={<BookEntries />} />
         <Route path="videos"              element={<Videos />} />
