@@ -226,9 +226,14 @@ export default function Users() {
                     <tr key={u.id} className="hover:bg-zinc-25">
                       <td className="px-5 py-2.5">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-base">
-                            {u.avatar_emoji || '👤'}
-                          </span>
+                          {u.photo_path ? (
+                            <img src={api + u.photo_path} alt="" loading="lazy"
+                              className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-zinc-200" />
+                          ) : (
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-base">
+                              {u.avatar_emoji || '👤'}
+                            </span>
+                          )}
                           <div className="min-w-0">
                             <div className="truncate font-semibold text-ink">{u.name || '—'}</div>
                             <div className="truncate text-[11px] text-zinc-500">{u.email}{u.phone ? ` · ${u.phone}` : ''}</div>
