@@ -121,7 +121,8 @@ export default function Subscribers() {
         req('/api/subscribers'),
         req('/api/books?include=unavailable').catch(() => []),
       ]);
-      setRows(data?.subscribers || []);
+      // Only accounts with live access are listed; expired ones are hidden.
+      setRows((data?.subscribers || []).filter((s) => s.is_active && daysLeft(s.expiry_date) > 0));
       setCatalog(Array.isArray(books) ? books : []);
     } catch (e) {
       toast.error(e.message || 'Failed to load subscribers.');
@@ -226,12 +227,11 @@ export default function Subscribers() {
       </div>
 
       {/* Stats */}
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-3 gap-3">
         <Stat label="Total" value={stats.total} />
         <Stat label="Active" value={stats.active} accent="text-emerald-600" />
         <Stat label="On trial" value={stats.trial} accent="text-amber-600" />
-        <Stat label="Expired" value={stats.expired} accent="text-zinc-500" />
-      </div>
+              </div>
 
       {/* Toolbar */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -243,19 +243,6 @@ export default function Subscribers() {
             placeholder="Search email…"
             className="w-full rounded-lg ring-1 ring-zinc-200 bg-white pl-8 pr-3 py-2 text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
           />
-        </div>
-        <div className="flex rounded-lg ring-1 ring-zinc-200 bg-white p-0.5 text-sm">
-          {['all', 'active', 'expired'].map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`rounded-md px-3 py-1 font-semibold capitalize transition ${
-                filter === f ? 'bg-zinc-100 text-ink' : 'text-zinc-500 hover:text-ink'
-              }`}
-            >
-              {f}
-            </button>
-          ))}
         </div>
         <span className="ml-auto text-xs text-zinc-500">{filtered.length} of {rows.length}</span>
       </div>
