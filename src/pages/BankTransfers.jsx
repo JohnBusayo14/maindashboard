@@ -1,9 +1,9 @@
 // pages/BankTransfers.jsx
 // ─────────────────────────────────────────────────────────────────────────────
-// Direct bank transfers for Gospelar Premium. App users send the Premium price
-// to the account below with a GSP-XXXXXX code as narration, then tap "I've
+// Direct bank transfers. App users send the price of what they are buying
+// (Premium, a Sunday School age group, or a book) to the account below with a GSP-XXXXXX code as narration, then tap "I've
 // made the transfer". Check the bank app for a matching credit, then Approve
-// (Premium switches on + receipt email) or Reject (user is emailed why).
+// (the item is unlocked + receipt email) or Reject (user is emailed why).
 // ─────────────────────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, X, RefreshCcw, Landmark, Save } from 'lucide-react';
@@ -24,6 +24,16 @@ const TABS = [
   { v: 'rejected',          label: 'Rejected' },
   { v: 'all',               label: 'All' },
 ];
+
+// What a transfer is for, from its plan id.
+const SS_LABELS = { children: 'Children', intermediate: 'Intermediate', youth: 'Youth', adult: 'Adult' };
+const BOOK_NAMES = { victory_month_prayer: 'Prayer Bulletin', teacher_manual: "Teacher's Guide" };
+const itemLabel = (planId) => {
+  const id = String(planId || 'all');
+  if (id.startsWith('ss_')) return `Sunday School — ${SS_LABELS[id.slice(3)] || id.slice(3)}`;
+  if (id.startsWith('book_')) return BOOK_NAMES[id.slice(5)] || id.slice(5).replace(/_/g, ' ');
+  return 'Premium (no ads)';
+};
 
 const STATUS_BADGE = {
   submitted:         <Badge variant="amber">To confirm</Badge>,
@@ -67,11 +77,11 @@ export default function BankTransfers() {
 
   const approve = async (r) => {
     if (!confirm(`Approve ${naira(r.amount_kobo)} from ${r.sender_name || 'unknown sender'} (${r.code})?\n\n`
-      + `Only approve if you can see this money in the bank account. This switches on Premium for ${r.email}.`)) return;
+      + `Only approve if you can see this money in the bank account. This unlocks ${itemLabel(r.plan_id)} for ${r.email}.`)) return;
     setBusyId(r.id);
     try {
       const d = await req(`/api/admin/bank-transfers/${r.id}/approve`, 'POST');
-      toast.success(`Approved — ${r.email} is Premium until ${new Date(d.expiry_date).toLocaleDateString('en-NG')}.`);
+      toast.success(`Approved — ${r.email} has ${itemLabel(r.plan_id)} until ${new Date(d.expiry_date).toLocaleDateString('en-NG')}.`);
       load();
     } catch (e) {
       toast.error(e.message || 'Approve failed.');
@@ -115,8 +125,9 @@ export default function BankTransfers() {
           <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Commerce</div>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Bank transfers</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500">
-            Users who pay for Premium by direct transfer land here. Check the bank app for a credit with the
-            matching amount and code (narration), then approve. Approving switches Premium on and emails a receipt.
+            Users who pay by direct transfer land here — for Premium, a Sunday School age group or a book. Check the bank
+            app for a credit with the matching amount and code (narration), then approve. Approving unlocks what they
+            bought and emails a receipt.
           </p>
         </div>
         <button onClick={load} className="btn-ghost" disabled={loading}>
@@ -196,6 +207,7 @@ export default function BankTransfers() {
                 <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
                   <th className="px-5 py-2.5">Code (narration)</th>
                   <th className="px-5 py-2.5">Sender name</th>
+                  <th className="px-5 py-2.5">For</th>
                   <th className="px-5 py-2.5">Amount</th>
                   <th className="px-5 py-2.5">App account</th>
                   <th className="px-5 py-2.5">Sent</th>
@@ -210,6 +222,7 @@ export default function BankTransfers() {
                     <tr key={r.id} className="align-top hover:bg-zinc-25">
                       <td className="px-5 py-2.5 font-mono font-semibold text-ink">{r.code}</td>
                       <td className="px-5 py-2.5 text-zinc-700">{r.sender_name || '—'}</td>
+                      <td className="px-5 py-2.5 text-zinc-700">{itemLabel(r.plan_id)}</td>
                       <td className="px-5 py-2.5 font-semibold tabular text-ink">{naira(r.amount_kobo)}</td>
                       <td className="px-5 py-2.5 text-zinc-700">{r.email}</td>
                       <td className="px-5 py-2.5 tabular text-zinc-500">{fmtWhen(r.submitted_at || r.created_at)}</td>

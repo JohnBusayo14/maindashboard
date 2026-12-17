@@ -34,6 +34,7 @@ const CATEGORIES = [
 // categories. `id` is the book's slug in subscribed_books.
 const GRANTABLE_BOOKS = [
   { id: 'victory_month_prayer', label: 'Prayer Bulletin' },
+  { id: 'teacher_manual',       label: "Teacher's Guide" },
 ];
 const BOOK_OPTION_PREFIX = 'book:';
 
@@ -44,7 +45,7 @@ const BOOK_LABELS = {
   all:                  'All books',
   victory_month_prayer: 'Prayer Bulletin',
   sunday_school:        'Sunday School',
-  teacher_manual:       'Teacher Manual',
+  teacher_manual:       "Teacher's Guide",
 };
 const bookLabel = (slug) =>
   BOOK_LABELS[slug] ||
@@ -325,7 +326,7 @@ export default function Subscribers() {
                       <td className="px-5 py-2.5 font-semibold text-ink">{s.email}</td>
                       <td className="px-5 py-2.5">
                         <Badge variant={CAT_PILL[s.subscribed_category] || 'zinc'}>
-                          {s.subscribed_category || 'adult'}
+                          {s.plan_type === 'book' ? '—' : (s.subscribed_category || 'adult')}
                         </Badge>
                       </td>
                       <td className="px-5 py-2.5">

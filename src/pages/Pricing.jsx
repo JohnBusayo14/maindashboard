@@ -8,15 +8,14 @@ import { useToast } from '../components/Toast.jsx';
 // map still render via the generic fallback in metaFor() — so adding a new
 // book SKU on the server doesn't require touching the dashboard.
 const PLAN_META = {
-  single: { label: 'Sunday School — one age group', tag: 'IN APP', accent: 'from-brand-50 to-white', pill: 'text-brand-700  bg-brand-50', sub: 'Price of ONE age group (Children, Intermediate, Youth or Adult) while Sunday School is paid. Each group is bought separately; users can buy more than one.' },
-  all:    { label: 'Gospelar Premium', tag: 'IN APP', accent: 'from-violet-50 to-white',  pill: 'text-violet-700 bg-violet-50',   sub: 'Removes all ads and unlocks Prayer Bulletin + every premium book. Does not include Sunday School age groups.' },
-  book_victory_month_prayer: {
-    label: 'Prayer Bulletin (book)',
-    tag:   'LEGACY',
-    accent:'from-amber-50 to-white',
-    pill:  'text-amber-700 bg-amber-50',
-    sub:   'No longer sold on its own — the app unlocks this book with Gospelar Premium. Kept for past buyers.',
-  },
+  all:    { label: 'Gospelar Premium — remove ads', tag: 'PREMIUM', accent: 'from-violet-50 to-white', pill: 'text-violet-700 bg-violet-50', sub: 'Only removes ads. It does NOT unlock books or Sunday School — those are bought separately, at the prices below.' },
+  ss_children: { label: 'Sunday School — Children', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Children age group in the app (for the number of days below).' },
+  ss_intermediate: { label: 'Sunday School — Intermediate', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Intermediate age group in the app (for the number of days below).' },
+  ss_youth: { label: 'Sunday School — Youth', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Youth age group in the app (for the number of days below).' },
+  ss_adult: { label: 'Sunday School — Adult', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Adult age group in the app (for the number of days below).' },
+  book_victory_month_prayer: { label: 'Prayer Bulletin', tag: 'BOOK', accent: 'from-amber-50 to-white', pill: 'text-amber-700 bg-amber-50', sub: 'One-time price to unlock the Prayer Bulletin in the app.' },
+  book_teacher_manual:       { label: "Teacher's Guide", tag: 'BOOK', accent: 'from-emerald-50 to-white', pill: 'text-emerald-700 bg-emerald-50', sub: "One-time price for the Teacher's Guide. Takes effect once the guide is released in the app." },
+  single: { label: 'Sunday School — old single price', tag: 'LEGACY', accent: 'from-zinc-50 to-white', pill: 'text-zinc-700 bg-zinc-100', sub: 'Old one-price-for-all-groups. Only used if an age group has no price of its own above.' },
 };
 
 // Fallback for unknown plan IDs (so a new book_* row on the server still
@@ -44,12 +43,12 @@ function metaFor(id) {
 // Stable ordering: subscription tiers first, then book SKUs alphabetised so
 // the layout is predictable as new books are added.
 function sortPlans(ids) {
-  const TIER_ORDER = ['single', 'all'];
-  const tiers = ids.filter((id) => TIER_ORDER.includes(id))
-    .sort((a, b) => TIER_ORDER.indexOf(a) - TIER_ORDER.indexOf(b));
+  // Premium first, then each Sunday School age group, then the books, then the rest.
+  const ORDER = ['all', 'ss_children', 'ss_intermediate', 'ss_youth', 'ss_adult'];
+  const head  = ORDER.filter((id) => ids.includes(id));
   const books = ids.filter((id) => id.startsWith('book_')).sort();
-  const other = ids.filter((id) => !TIER_ORDER.includes(id) && !id.startsWith('book_')).sort();
-  return [...tiers, ...books, ...other];
+  const other = ids.filter((id) => !ORDER.includes(id) && !id.startsWith('book_')).sort();
+  return [...head, ...books, ...other];
 }
 
 export default function Pricing() {
@@ -86,9 +85,9 @@ export default function Pricing() {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Commerce</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Subscription pricing</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Pricing</h1>
           <p className="mt-1 text-sm text-zinc-500">
-            Prices show on the in-app payment screen. Stored in kobo (1/100 of a Naira).
+            Each Sunday School age group and each book has its own price; Premium only removes ads. Prices show on the in-app payment screen.
           </p>
         </div>
         <button onClick={load} className="btn-ghost" disabled={loading}>
