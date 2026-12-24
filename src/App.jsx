@@ -33,6 +33,7 @@ import ArchiveCategories  from './pages/archive/ArchiveCategories.jsx';
 import Courses            from './pages/courses/Courses.jsx';
 import CourseLessons      from './pages/courses/CourseLessons.jsx';
 import CourseCategories   from './pages/courses/CourseCategories.jsx';
+import Assemblies         from './pages/directory/Assemblies.jsx';
 
 const Guard = ({ children }) => {
   const { isAuthed } = useAuth();
@@ -82,6 +83,7 @@ export default function App() {
         <Route path="courses/lessons"           element={<CourseLessons />} />
         <Route path="courses/lessons/:courseId" element={<CourseLessons />} />
         <Route path="courses/categories"        element={<CourseCategories />} />
+        <Route path="assemblies"                element={<Assemblies />} />
         <Route path="leaderboard"  element={<Leaderboard />} />
         <Route path="banners"      element={<Banners />} />
         <Route path="bible-verses" element={<BibleVerses />} />

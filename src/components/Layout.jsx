@@ -5,7 +5,7 @@ import {
   CreditCard, DollarSign, ShieldCheck, Building2, Trophy, Megaphone, Quote,
   Search, MoreHorizontal, LogOut, ChevronsUpDown, ChevronRight, Flame, Clapperboard,
   KeyRound, Landmark, Bell, Gift, Users, Settings2, Sparkles, ListOrdered, Plus,
-  BookCopy, FolderTree, GraduationCap, FileText,
+  BookCopy, FolderTree, GraduationCap, FileText, MapPin,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
@@ -65,6 +65,9 @@ const SECTIONS = [
     { to: '/courses',            icon: GraduationCap, label: 'Courses', end: true },
     { to: '/courses/lessons',    icon: FileText,      label: 'Lessons' },
     { to: '/courses/categories', icon: FolderTree,    label: 'Categories' },
+  ]},
+  { section: 'Directory', items: [
+    { to: '/assemblies', icon: MapPin, label: 'Local Assemblies' },
   ]},
   { section: 'App content', items: [
     { to: '/translations', icon: Languages,    label: 'Translations' },
