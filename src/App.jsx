@@ -30,6 +30,9 @@ import VictoryVigilEditor from './pages/victory/VictoryVigilEditor.jsx';
 import ArchiveBooks       from './pages/archive/ArchiveBooks.jsx';
 import ArchiveChapters    from './pages/archive/ArchiveChapters.jsx';
 import ArchiveCategories  from './pages/archive/ArchiveCategories.jsx';
+import Courses            from './pages/courses/Courses.jsx';
+import CourseLessons      from './pages/courses/CourseLessons.jsx';
+import CourseCategories   from './pages/courses/CourseCategories.jsx';
 
 const Guard = ({ children }) => {
   const { isAuthed } = useAuth();
@@ -75,6 +78,10 @@ export default function App() {
         <Route path="archive/books"         element={<ArchiveBooks />} />
         <Route path="archive/books/:bookId" element={<ArchiveChapters />} />
         <Route path="archive/categories"    element={<ArchiveCategories />} />
+        <Route path="courses"                   element={<Courses />} />
+        <Route path="courses/lessons"           element={<CourseLessons />} />
+        <Route path="courses/lessons/:courseId" element={<CourseLessons />} />
+        <Route path="courses/categories"        element={<CourseCategories />} />
         <Route path="leaderboard"  element={<Leaderboard />} />
         <Route path="banners"      element={<Banners />} />
         <Route path="bible-verses" element={<BibleVerses />} />

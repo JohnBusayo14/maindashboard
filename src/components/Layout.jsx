@@ -5,7 +5,7 @@ import {
   CreditCard, DollarSign, ShieldCheck, Building2, Trophy, Megaphone, Quote,
   Search, MoreHorizontal, LogOut, ChevronsUpDown, ChevronRight, Flame, Clapperboard,
   KeyRound, Landmark, Bell, Gift, Users, Settings2, Sparkles, ListOrdered, Plus,
-  BookCopy, FolderTree,
+  BookCopy, FolderTree, GraduationCap, FileText,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
@@ -61,6 +61,11 @@ const SECTIONS = [
     { to: '/archive/books',      icon: BookCopy,   label: 'Books' },
     { to: '/archive/categories', icon: FolderTree, label: 'Categories' },
   ]},
+  { section: 'Church Courses', items: [
+    { to: '/courses',            icon: GraduationCap, label: 'Courses', end: true },
+    { to: '/courses/lessons',    icon: FileText,      label: 'Lessons' },
+    { to: '/courses/categories', icon: FolderTree,    label: 'Categories' },
+  ]},
   { section: 'App content', items: [
     { to: '/translations', icon: Languages,    label: 'Translations' },
     { to: '/videos',       icon: Clapperboard, label: 'Video Library' },
@@ -95,7 +100,7 @@ const linkClass = ({ isActive }) =>
 function NavItem({ it, nested }) {
   const Icon = it.icon;
   return (
-    <NavLink to={it.to} end={it.to === '/'} className={(s) => linkClass(s) + (nested ? ' text-[13px]' : '')}>
+    <NavLink to={it.to} end={it.end || it.to === '/'} className={(s) => linkClass(s) + (nested ? ' text-[13px]' : '')}>
       <Icon className={nested ? 'h-3.5 w-3.5 shrink-0' : 'h-4 w-4 shrink-0'} />
       <span className="truncate">{it.label}</span>
     </NavLink>
