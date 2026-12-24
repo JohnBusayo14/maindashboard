@@ -27,6 +27,9 @@ import Videos       from './pages/Videos.jsx';
 import VictoryMonth       from './pages/victory/VictoryMonth.jsx';
 import VictoryDayEditor   from './pages/victory/VictoryDayEditor.jsx';
 import VictoryVigilEditor from './pages/victory/VictoryVigilEditor.jsx';
+import ArchiveBooks       from './pages/archive/ArchiveBooks.jsx';
+import ArchiveChapters    from './pages/archive/ArchiveChapters.jsx';
+import ArchiveCategories  from './pages/archive/ArchiveCategories.jsx';
 
 const Guard = ({ children }) => {
   const { isAuthed } = useAuth();
@@ -69,6 +72,9 @@ export default function App() {
         <Route path="victory/day/:dayId"  element={<VictoryDayEditor />} />
         <Route path="victory/vigil/new"   element={<VictoryVigilEditor />} />
         <Route path="victory/vigil/:vigilId" element={<VictoryVigilEditor />} />
+        <Route path="archive/books"         element={<ArchiveBooks />} />
+        <Route path="archive/books/:bookId" element={<ArchiveChapters />} />
+        <Route path="archive/categories"    element={<ArchiveCategories />} />
         <Route path="leaderboard"  element={<Leaderboard />} />
         <Route path="banners"      element={<Banners />} />
         <Route path="bible-verses" element={<BibleVerses />} />

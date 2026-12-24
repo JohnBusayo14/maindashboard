@@ -5,6 +5,7 @@ import {
   CreditCard, DollarSign, ShieldCheck, Building2, Trophy, Megaphone, Quote,
   Search, MoreHorizontal, LogOut, ChevronsUpDown, ChevronRight, Flame, Clapperboard,
   KeyRound, Landmark, Bell, Gift, Users, Settings2, Sparkles, ListOrdered, Plus,
+  BookCopy, FolderTree,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
@@ -54,6 +55,12 @@ const FALLBACK_BOOKS = [
 ];
 
 const SECTIONS = [
+  // Church books by category (pages/archive). Admin-only like every page here:
+  // the whole console needs the admin key, and so does every /api/admin route.
+  { section: 'GOFAMINT Archive', items: [
+    { to: '/archive/books',      icon: BookCopy,   label: 'Books' },
+    { to: '/archive/categories', icon: FolderTree, label: 'Categories' },
+  ]},
   { section: 'App content', items: [
     { to: '/translations', icon: Languages,    label: 'Translations' },
     { to: '/videos',       icon: Clapperboard, label: 'Video Library' },
