@@ -34,6 +34,8 @@ import Courses            from './pages/courses/Courses.jsx';
 import CourseLessons      from './pages/courses/CourseLessons.jsx';
 import CourseCategories   from './pages/courses/CourseCategories.jsx';
 import Assemblies         from './pages/directory/Assemblies.jsx';
+import TriviaLevels       from './pages/games/TriviaLevels.jsx';
+import TriviaQuestions    from './pages/games/TriviaQuestions.jsx';
 
 const Guard = ({ children }) => {
   const { isAuthed } = useAuth();
@@ -84,6 +86,8 @@ export default function App() {
         <Route path="courses/lessons/:courseId" element={<CourseLessons />} />
         <Route path="courses/categories"        element={<CourseCategories />} />
         <Route path="assemblies"                element={<Assemblies />} />
+        <Route path="games/levels"              element={<TriviaLevels />} />
+        <Route path="games/questions"           element={<TriviaQuestions />} />
         <Route path="leaderboard"  element={<Leaderboard />} />
         <Route path="banners"      element={<Banners />} />
         <Route path="bible-verses" element={<BibleVerses />} />
