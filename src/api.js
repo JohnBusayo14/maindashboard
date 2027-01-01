@@ -10,6 +10,7 @@ export async function apiRequest(api, key, path, method = 'GET', body = null) {
     const err = new Error(data.error || data.message || `HTTP ${res.status}`);
     err.status = res.status;
     if (data.fields) err.fields = data.fields;   // per-field validation messages
+    if (data.field) err.field = data.field;
     throw err;
   }
   return data;

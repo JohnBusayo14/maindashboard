@@ -10,12 +10,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Users as UsersIcon, RefreshCcw, Search, Download, ChevronLeft, ChevronRight, KeyRound,
+  Users as UsersIcon, RefreshCcw, Search, Download, ChevronLeft, ChevronRight, KeyRound, Pencil, Trash2,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Badge from '../components/Badge.jsx';
+import { EditAccountModal, DeleteAccountModal } from '../components/AccountEditModals.jsx';
 import { CATEGORIES, CAT_PILL } from '../constants.js';
 
 const PAGE_SIZE = 50;
@@ -68,6 +69,8 @@ export default function Users() {
   const [data, setData]       = useState({ total: 0, users: [], summary: null });
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [editId, setEditId]   = useState(null);
+  const [deleteFor, setDeleteFor] = useState(null);
 
   // Debounce typing so every keystroke doesn't hit the server.
   useEffect(() => {
@@ -217,13 +220,14 @@ export default function Users() {
                   <th className="px-5 py-2.5 text-right">XP</th>
                   <th className="px-5 py-2.5">Joined</th>
                   <th className="px-5 py-2.5">Last active</th>
+                  <th className="sticky right-0 bg-zinc-25 px-3 py-2.5 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)]"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
                 {data.users.map((u) => {
                   const p = planOf(u);
                   return (
-                    <tr key={u.id} className="hover:bg-zinc-25">
+                    <tr key={u.id} className="group hover:bg-zinc-25">
                       <td className="px-5 py-2.5">
                         <div className="flex items-center gap-2.5">
                           {u.photo_path ? (
@@ -270,6 +274,18 @@ export default function Users() {
                         {fmtRel(u.last_active)}
                         {u.devices > 0 && <span className="text-[11px] text-zinc-400"> · {u.devices} device{u.devices > 1 ? 's' : ''}</span>}
                       </td>
+                      <td className="sticky right-0 bg-white px-3 py-2.5 shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.12)] group-hover:bg-zinc-25">
+                        <div className="flex justify-end gap-1">
+                          <button onClick={() => setEditId(u.id)} title={`Edit ${u.email}`} aria-label={`Edit ${u.email}`}
+                            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-ink focus-visible:ring-2 focus-visible:ring-brand-600/40">
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                          <button onClick={() => setDeleteFor(u)} title={`Delete ${u.email}`} aria-label={`Delete ${u.email}`}
+                            className="rounded-md p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-red-400/40">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -278,6 +294,9 @@ export default function Users() {
           </div>
         )}
       </div>
+
+      {editId && <EditAccountModal id={editId} req={req} toast={toast} onClose={() => setEditId(null)} onDone={load} />}
+      {deleteFor && <DeleteAccountModal account={deleteFor} req={req} toast={toast} onClose={() => setDeleteFor(null)} onDone={load} />}
 
       {/* Pager */}
       {pages > 1 && (

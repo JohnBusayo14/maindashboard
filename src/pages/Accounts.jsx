@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   KeyRound, RefreshCcw, Search, UserRound, LogOut, Copy, Check, Smartphone,
-  History, ShieldAlert, X,
+  History, ShieldAlert, X, Pencil, Trash2,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Modal from '../components/Modal.jsx';
 import Badge from '../components/Badge.jsx';
+import { EditAccountModal, DeleteAccountModal } from '../components/AccountEditModals.jsx';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Accounts — the admin side of the app's "Forgot password? Contact your
@@ -37,7 +38,10 @@ const ACTION_LABEL = {
   password_reset:    'Password reset',
   signed_out_all:    'Signed out everywhere',
   signed_out_device: 'Signed out a device',
+  account_updated:   'Account edited',
+  account_deleted:   'Account deleted',
 };
+const FIELD_LABEL = { full_name: 'name', email: 'email', phone: 'phone', role: 'role', approval_status: 'approval', church_id: 'church' };
 const describe = (e) => {
   const d = e.detail || {};
   if (e.action === 'password_reset') {
@@ -49,6 +53,13 @@ const describe = (e) => {
   }
   if (e.action === 'signed_out_all') return `${d.devices || 0} device(s)`;
   if (e.action === 'signed_out_device') return d.device || '';
+  if (e.action === 'account_updated') {
+    const bits = ['changed ' + (d.fields || []).map((f) => FIELD_LABEL[f] || f).join(', ')];
+    if (d.from) bits.push(`email ${d.from} → ${d.to}`);
+    if (d.role) bits.push(`role ${d.role[0]} → ${d.role[1]}`);
+    return bits.join(' · ');
+  }
+  if (e.action === 'account_deleted') return [d.name, d.role].filter(Boolean).join(' · ');
   return '';
 };
 
@@ -81,6 +92,8 @@ export default function Accounts() {
   const [loading, setLoading]   = useState(true);
   const [resetFor, setResetFor] = useState(null);
   const [openId, setOpenId]     = useState(null);
+  const [editId, setEditId]     = useState(null);
+  const [deleteFor, setDeleteFor] = useState(null);
 
   // Debounce typing so every keystroke doesn't hit the server.
   useEffect(() => {
@@ -230,8 +243,16 @@ export default function Accounts() {
           toast={toast}
           onClose={() => setOpenId(null)}
           onReset={(a) => { setOpenId(null); setResetFor(a); }}
+          onEdit={(a) => { setOpenId(null); setEditId(a.id); }}
+          onDelete={(a) => { setOpenId(null); setDeleteFor(a); }}
           onChanged={load}
         />
+      )}
+      {editId && (
+        <EditAccountModal id={editId} req={req} toast={toast} onClose={() => setEditId(null)} onDone={load} />
+      )}
+      {deleteFor && (
+        <DeleteAccountModal account={deleteFor} req={req} toast={toast} onClose={() => setDeleteFor(null)} onDone={load} />
       )}
     </div>
   );
@@ -369,7 +390,7 @@ function ResetModal({ account, req, toast, onClose, onDone }) {
 }
 
 // ── Account details: devices + history ───────────────────────────────────────
-function AccountPanel({ id, req, toast, onClose, onReset, onChanged }) {
+function AccountPanel({ id, req, toast, onClose, onReset, onEdit, onDelete, onChanged }) {
   const [data, setData]   = useState(null);
   const [busy, setBusy]   = useState(false);
 
@@ -410,6 +431,12 @@ function AccountPanel({ id, req, toast, onClose, onReset, onChanged }) {
       size="lg"
       footer={a && (
         <>
+          <button onClick={() => onDelete(a)} className="btn-ghost mr-auto text-red-600 hover:bg-red-50">
+            <Trash2 className="h-4 w-4" /> Delete
+          </button>
+          <button onClick={() => onEdit(a)} className="btn-ghost">
+            <Pencil className="h-4 w-4" /> Edit
+          </button>
           <button onClick={signOutAll} disabled={busy || !data.devices.length} className="btn-ghost">
             <LogOut className="h-4 w-4" /> Sign out everywhere
           </button>
@@ -421,10 +448,11 @@ function AccountPanel({ id, req, toast, onClose, onReset, onChanged }) {
     >
       {!data ? <Skeleton lines={6} /> : (
         <div className="flex flex-col gap-5">
-          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-5">
             <Fact label="Role"><Badge variant={ROLE_PILL[a.role] || 'zinc'}>{a.role || 'student'}</Badge></Fact>
             <Fact label="Church">{a.church_name || '—'}</Fact>
             <Fact label="Joined">{fmtWhen(a.created_at).split(',')[0]}</Fact>
+            <Fact label="Phone">{a.phone || '—'}</Fact>
             <Fact label="Password">{ts ? <Badge variant={ts.variant}>{ts.label}</Badge> : 'Set by user'}</Fact>
           </div>
 
