@@ -48,10 +48,11 @@ export default function Dashboard() {
       setLessons(lessonChunks.flat());
 
       const [subsRes, lbRes] = await Promise.all([
-        req('/api/subscribers').catch(() => ({ subscribers: [] })),
+        // Each person with what they hold (Premium, classes, books, each on its own).
+        req('/api/admin/subscriptions').catch(() => ({ people: [] })),
         req('/api/leaderboard?limit=50').catch(() => []),
       ]);
-      setSubs(subsRes.subscribers || []);
+      setSubs([...(subsRes.people || [])].sort((a, b) => new Date(b.changed || 0) - new Date(a.changed || 0)));
       setBoard(Array.isArray(lbRes) ? lbRes : []);
     } catch (e) {
       setError(e.message || 'Failed to load dashboard data.');
@@ -62,9 +63,8 @@ export default function Dashboard() {
 
   useEffect(() => { load(); }, [load]);
 
-  const activeSubs = subs.filter(
-    (s) => s.is_active && new Date(s.expiry_date) > new Date(),
-  );
+  // The list only holds people with something live.
+  const premiumCount = subs.filter((p) => p.premium).length;
 
   const unitsByCat = useMemo(() => {
     const m = {};
@@ -107,9 +107,9 @@ export default function Dashboard() {
         />
         <Stat
           icon={CreditCard}
-          label="Active subscribers"
-          value={activeSubs.length}
-          hint={`of ${subs.length} total`}
+          label="Subscribers"
+          value={subs.length}
+          hint={`${premiumCount} on Premium (no ads)`}
           accent="text-emerald-600"
           loading={loading}
         />
@@ -214,9 +214,9 @@ export default function Dashboard() {
       <div className="mt-4 card overflow-hidden">
         <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-3">
           <h2 className="text-[15px] font-semibold text-ink">Recent subscribers</h2>
-          <span className="text-xs text-zinc-500">
-            {activeSubs.length} active · {subs.length} total
-          </span>
+          <Link to="/subscribers" className="text-xs font-semibold text-brand-700 hover:underline">
+            All {subs.length} →
+          </Link>
         </div>
         {loading ? (
           <div className="p-5"><Skeleton lines={5} /></div>
@@ -224,43 +224,39 @@ export default function Dashboard() {
           <div className="p-5"><Empty icon="💳" text="No subscribers yet" /></div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular">
+            <table className="w-full text-sm">
               <thead className="bg-zinc-25">
                 <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="px-5 py-2.5">Email</th>
-                  <th className="px-5 py-2.5">Category</th>
-                  <th className="px-5 py-2.5">Plan</th>
-                  <th className="px-5 py-2.5">Status</th>
-                  <th className="px-5 py-2.5">Expires</th>
-                  <th className="px-5 py-2.5">Days left</th>
+                  <th className="px-5 py-2.5">Person</th>
+                  <th className="px-5 py-2.5">Holds</th>
+                  <th className="px-5 py-2.5">Next to end</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {subs.slice(0, 8).map((s) => {
-                  const dl = daysLeft(s.expiry_date);
-                  const active = s.is_active && dl > 0;
+                {subs.slice(0, 8).map((p) => {
+                  const held = [
+                    ...(p.trial ? [{ k: 'trial', t: 'Free trial', c: 'bg-amber-50 text-amber-700' }] : []),
+                    ...(p.premium ? [{ k: 'premium', t: 'Premium', c: 'bg-violet-50 text-violet-700' }] : []),
+                    ...p.classes.map((x) => ({ k: 'ss_' + x.group, t: `${x.label} class`, c: 'bg-brand-50 text-brand-700' })),
+                    ...p.books.map((x) => ({ k: 'book_' + x.id, t: x.label, c: 'bg-emerald-50 text-emerald-700' })),
+                  ];
+                  const dl = daysLeft(p.next_end);
                   return (
-                    <tr key={s.email}>
-                      <td className="px-5 py-2.5 font-semibold text-ink">{s.email}</td>
+                    <tr key={p.email}>
                       <td className="px-5 py-2.5">
-                        <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[11px] font-semibold text-zinc-700">
-                          {s.subscribed_category || 'adult'}
-                        </span>
+                        <div className="font-semibold text-ink">{p.name || p.email}</div>
+                        {p.name && <div className="text-xs text-zinc-500">{p.email}</div>}
                       </td>
                       <td className="px-5 py-2.5">
-                        <span className="rounded-md bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">
-                          {s.plan_type || 'single'}
-                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {held.map((h) => (
+                            <span key={h.k} className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${h.c}`}>{h.t}</span>
+                          ))}
+                        </div>
                       </td>
-                      <td className="px-5 py-2.5">
-                        {active ? (
-                          <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">Active</span>
-                        ) : (
-                          <span className="rounded-md bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">Expired</span>
-                        )}
+                      <td className="whitespace-nowrap px-5 py-2.5 text-zinc-500">
+                        {fmtDate(p.next_end)}{dl != null && <span className="text-[11px] text-zinc-400"> · {dl}d</span>}
                       </td>
-                      <td className="px-5 py-2.5 text-zinc-500">{fmtDate(s.expiry_date)}</td>
-                      <td className="px-5 py-2.5 text-zinc-500">{dl ?? '—'}</td>
                     </tr>
                   );
                 })}
