@@ -35,7 +35,7 @@ const fmtDur = (s) => {
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 function statusOf(v) {
-  if (!v.has_video) return v.upload_pending ? ['Upload incomplete', 'red'] : ['No video file', 'red'];
+  if (!v.has_video) return v.upload_pending ? ['Upload incomplete', 'red'] : ['No video', 'red'];
   return v.published ? ['Published', 'green'] : ['Draft', 'amber'];
 }
 
@@ -269,7 +269,7 @@ function VideoCard({ v, busy, onEdit, onPreview, onToggle, onDelete }) {
           <button
             onClick={onToggle}
             disabled={busy || !v.has_video}
-            title={v.has_video ? '' : 'Upload a video file first'}
+            title={v.has_video ? '' : 'Add a video link or upload a file first'}
             className="btn-ghost text-xs disabled:opacity-50"
           >
             {v.published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
@@ -294,7 +294,7 @@ function VideoCard({ v, busy, onEdit, onPreview, onToggle, onDelete }) {
 const LIMITS = { title: 120, description: 2000, bible_reference: 120, category: 60 };
 const formOf = (v) => ({
   title: v?.title || '', description: v?.description || '', bible_reference: v?.bible_reference || '',
-  category: v?.category || '', age_group: v?.age_group || 'all',
+  category: v?.category || '', age_group: v?.age_group || 'all', video_url: v?.video_url || '',
 });
 
 function readDuration(file) {
@@ -361,6 +361,7 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     if (!limits.videoTypes.includes(file.type)) return toast.error('Please choose an MP4 or MOV video.');
     if (file.size > limits.video) return toast.error(`This video is ${fmtBytes(file.size)}; the limit is ${fmtBytes(limits.video)}. Export at 720p and try again.`);
     setVideoFile({ file, duration: await readDuration(file) });
+    setForm((f) => ({ ...f, video_url: '' }));   // an uploaded file replaces any link
     failedStage.current.video = null;
   };
 
@@ -407,7 +408,8 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     if (!form.title.trim()) errs.title = 'Title is required.';
     if (!form.category.trim()) errs.category = 'Category is required.';
     for (const [k, max] of Object.entries(LIMITS)) if (form[k].trim().length > max) errs[k] = `Max ${max} characters.`;
-    if (publish && !videoFile && !video?.has_video) errs.file = 'Choose a video file before publishing.';
+    if (form.video_url.trim() && !/^https:\/\//i.test(form.video_url.trim())) errs.video_url = 'The link must start with https://';
+    if (publish && !videoFile && !form.video_url.trim() && !video?.has_video) errs.file = 'Paste a video link or choose a video file before publishing.';
     if (Object.keys(errs).length) return setErrors(errs);
 
     setFailure(null);
@@ -460,11 +462,11 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     publishing: 'Publishing…',
   }[phase];
 
-  const fileState = videoFile
+  const fileState = form.video_url.trim() ? 'Using the video link above (choosing a file replaces it)' : videoFile
     ? `${videoFile.file.name} · ${fmtBytes(videoFile.file.size)}${fmtDur(videoFile.duration) ? ` · ${fmtDur(videoFile.duration)}` : ''} — uploads when you save`
     : video?.has_video
       ? `Uploaded · ${fmtBytes(video.file_size_bytes)}${fmtDur(video.duration_seconds) ? ` · ${fmtDur(video.duration_seconds)}` : ''}`
-      : video?.upload_pending ? 'Previous upload did not finish — choose the file again' : 'No video chosen yet';
+      : video?.upload_pending ? 'Previous upload did not finish — choose the file again' : 'No file chosen';
 
   return (
     <Modal
@@ -533,7 +535,13 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
           )}
         </Field>
 
-        <Field label={`Video file (MP4 or MOV, max ${fmtBytes(limits.video)})`} error={errors.file} span>
+        <Field label="Video link (YouTube, Vimeo or a direct .mp4 link)" error={errors.video_url} span>
+          <input className="input" value={form.video_url} disabled={busy || !!videoFile} inputMode="url" maxLength={500}
+            onChange={(e) => set('video_url', e.target.value)} placeholder="https://www.youtube.com/watch?v=…" />
+          <p className="mt-1 text-xs text-zinc-500">Paste a link to publish without uploading — or leave this empty and upload a file below.</p>
+        </Field>
+
+        <Field label={`Or upload a video file (MP4 or MOV, max ${fmtBytes(limits.video)})`} error={errors.file} span>
           <label className={`flex cursor-pointer items-center gap-3 rounded-lg bg-zinc-25 px-3 py-3 ring-1 ring-zinc-200 hover:bg-zinc-50 ${busy ? 'pointer-events-none opacity-60' : ''}`}>
             <Film className="h-5 w-5 shrink-0 text-brand-600" />
             <span className="flex-1 text-sm text-zinc-700">{fileState}</span>
@@ -593,7 +601,7 @@ function PreviewModal({ video, req, onClose }) {
   useEffect(() => {
     let cancelled = false;
     req(`/api/admin/videos/${video.id}/playback`)
-      .then((d) => !cancelled && setState({ url: d.url }))
+      .then((d) => !cancelled && setState({ url: d.url, source: d.source }))
       .catch((e) => !cancelled && setState({ error: e.message || 'Could not load the video.' }));
     return () => { cancelled = true; };
   }, [req, video.id]);
@@ -602,7 +610,10 @@ function PreviewModal({ video, req, onClose }) {
     <Modal open onClose={onClose} title={video.title} sub={statusOf(video)[0]} size="xl">
       {state.loading && <div className="flex aspect-video items-center justify-center rounded-lg bg-black"><Loader2 className="h-8 w-8 animate-spin text-white" /></div>}
       {state.error && <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</div>}
-      {state.url && (
+      {state.url && (state.source === 'youtube' || state.source === 'vimeo') && (
+        <iframe src={state.url} title={video.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="aspect-video w-full rounded-lg bg-black" />
+      )}
+      {state.url && state.source !== 'youtube' && state.source !== 'vimeo' && (
         <video src={state.url} controls autoPlay playsInline className="aspect-video w-full rounded-lg bg-black" />
       )}
       {video.description && <p className="mt-3 whitespace-pre-line text-sm text-zinc-600">{video.description}</p>}
