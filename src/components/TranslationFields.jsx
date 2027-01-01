@@ -1,7 +1,9 @@
 // components/TranslationFields.jsx
 // ─────────────────────────────────────────────────────────────────────────────
-// Reusable translation panel for any admin form that wants to expose Yoruba /
-// Igbo / Hausa versions of the same fields the English form already has.
+// Reusable translation panel for any admin form that wants to expose Yoruba,
+// Igbo, Hausa, French, Spanish, Portuguese, Chinese and Arabic versions of the
+// same fields the English form already has (the list is TRANS_LANGS in
+// constants.js). Arabic inputs are written right to left.
 //
 // Shape of the `value` prop:
 //   { yo: { title: '…', prayer_points: [...] }, ig: {...}, ha: {...} }
@@ -28,12 +30,9 @@
 
 import { useState } from 'react';
 import { Globe, Eye, EyeOff } from 'lucide-react';
+import { TRANS_LANGS, dirOf } from '../constants.js';
 
-export const TRANSLATION_LANGS = [
-  { code: 'yo', label: 'Yoruba',  native: 'Yorùbá', flag: '🇳🇬' },
-  { code: 'ig', label: 'Igbo',    native: 'Igbo',   flag: '🇳🇬' },
-  { code: 'ha', label: 'Hausa',   native: 'Hausa',  flag: '🇳🇬' },
-];
+export const TRANSLATION_LANGS = TRANS_LANGS;
 
 const linesToArray = (s) =>
   String(s || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -68,6 +67,7 @@ export default function TranslationFields({
   const [showSource, setShowSource]   = useState(true);
 
   const block = value?.[activeLang] || {};
+  const dir = dirOf(activeLang);
 
   const setField = (key, raw) => {
     const next = { ...(value || {}) };
@@ -92,12 +92,12 @@ export default function TranslationFields({
 
   return (
     <div className="mt-2 rounded-xl ring-1 ring-zinc-200 bg-zinc-25/50">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-200 px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-2.5">
         <div className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-wider text-zinc-600">
           <Globe className="h-3.5 w-3.5 text-brand-600" />
           Translations
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {langs.map((l) => (
             <button
               key={l.code}
@@ -145,6 +145,7 @@ export default function TranslationFields({
                 source={englishText || '—'}
               >
                 <textarea
+                  dir={dir}
                   rows={f.rows || 4}
                   className="input min-h-[80px] font-normal"
                   value={text}
@@ -164,6 +165,7 @@ export default function TranslationFields({
                 source={englishVal || '—'}
               >
                 <textarea
+                  dir={dir}
                   rows={f.rows || 3}
                   className={`input ${f.minH ? `min-h-[${f.minH}px]` : 'min-h-[80px]'}`}
                   value={translated || ''}
@@ -182,6 +184,7 @@ export default function TranslationFields({
               source={englishVal || '—'}
             >
               <input
+                dir={dir}
                 className="input"
                 value={translated || ''}
                 onChange={(e) => setField(f.key, e.target.value)}

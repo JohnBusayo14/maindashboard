@@ -5,6 +5,7 @@ import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Modal from '../components/Modal.jsx';
 import Badge from '../components/Badge.jsx';
+import { LANGS as ALL_LANGS } from '../constants.js';
 
 export default function Hymns() {
   const { api, key } = useAuth();
@@ -181,12 +182,8 @@ export default function Hymns() {
   );
 }
 
-const LANGS = [
-  { code: 'en', label: 'English' },
-  { code: 'yo', label: 'Yorùbá' },
-  { code: 'ig', label: 'Igbo' },
-  { code: 'ha', label: 'Hausa' },
-];
+// English plus every content language (constants.js).
+const LANGS = ALL_LANGS;
 
 function HymnModal({ initial, onClose, onSaved, req, toast }) {
   const isEdit = !!initial.number;
@@ -231,7 +228,7 @@ function HymnModal({ initial, onClose, onSaved, req, toast }) {
   };
 
   const tabs = isEdit && (
-    <div className="mb-4 flex gap-1 border-b border-zinc-100">
+    <div className="mb-4 flex flex-wrap gap-1 border-b border-zinc-100">
       {LANGS.map((l) => (
         <button
           key={l.code}

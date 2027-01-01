@@ -5,13 +5,7 @@ import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Modal from '../components/Modal.jsx';
 import Badge from '../components/Badge.jsx';
-
-const LANGS = [
-  { code: 'en', label: 'English' },
-  { code: 'yo', label: 'Yoruba' },
-  { code: 'ig', label: 'Igbo' },
-  { code: 'ha', label: 'Hausa' },
-];
+import { LANGS } from '../constants.js';
 
 export default function QuarterInfo() {
   const { api, key } = useAuth();
@@ -247,7 +241,7 @@ function QuarterModal({ initial, onClose, onSaved, req, toast }) {
 
         {/* Translation tabs */}
         <div className="mt-5 border-t border-zinc-100 pt-4">
-          <div className="mb-3 flex gap-1 rounded-lg bg-zinc-50 p-1">
+          <div className="mb-3 flex flex-wrap gap-1 rounded-lg bg-zinc-50 p-1">
             {LANGS.map((l) => (
               <button
                 key={l.code}

@@ -4,7 +4,7 @@ import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Badge from '../components/Badge.jsx';
-import { TRANS_LANGS, TRANS_KEYS, ALL_TRANS_KEY_NAMES } from '../constants.js';
+import { UI_STRING_LANGS as TRANS_LANGS, TRANS_KEYS, ALL_TRANS_KEY_NAMES } from '../constants.js';
 
 export default function Translations() {
   const { api, key } = useAuth();

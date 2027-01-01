@@ -18,6 +18,7 @@ import { useToast } from '../../components/Toast.jsx';
 import Modal from '../../components/Modal.jsx';
 import Badge from '../../components/Badge.jsx';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
+import { LANGS } from '../../constants.js';
 
 // Same rule as the server: the id becomes the price id book_<id>.
 export const bookSlug = (s) => String(s || '').toLowerCase().normalize('NFKD')
@@ -25,10 +26,7 @@ export const bookSlug = (s) => String(s || '').toLowerCase().normalize('NFKD')
 
 export const naira = (kobo) => `₦${Math.round((Number(kobo) || 0) / 100).toLocaleString()}`;
 
-const LANGUAGES = [
-  { code: 'en', label: 'English' }, { code: 'yo', label: 'Yorùbá' },
-  { code: 'ig', label: 'Igbo' }, { code: 'ha', label: 'Hausa' },
-];
+const LANGUAGES = LANGS;
 const ACCENTS = ['#1A56DB', '#7C3AED', '#059669', '#DC2626', '#F59E0B', '#0F172A'];
 
 const EMPTY = {
