@@ -3,6 +3,7 @@ import { Library, BookOpen, CreditCard, Trophy, ArrowUpRight, RefreshCcw } from 
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
+import SubscriptionsPanel from '../components/SubscriptionsPanel.jsx';
 
 const CAT_META = {
   adult:        { label: 'Adult Class',        color: '#7C3AED' },
@@ -209,6 +210,8 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
+      <SubscriptionsPanel req={req} />
 
       {/* Recent subscribers */}
       <div className="mt-4 card overflow-hidden">
