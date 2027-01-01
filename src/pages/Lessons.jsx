@@ -7,7 +7,7 @@ import Modal from '../components/Modal.jsx';
 import Badge from '../components/Badge.jsx';
 import HymnPicker from '../components/HymnPicker.jsx';
 import RichTextarea from '../components/RichTextarea.jsx';
-import { CATEGORIES, CAT_PILL, LANGS } from '../constants.js';
+import { CATEGORIES, CAT_PILL, LANGS, TRANS_LANGS, dirOf } from '../constants.js';
 
 const safeArr = (v) => {
   if (Array.isArray(v)) return v;
@@ -305,9 +305,7 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
         devotional_days: safeArr(initial.devotional_days),
         questions:       safeArr(initial.questions).map(normQuestion),
       },
-      yo: blankContent(),
-      ig: blankContent(),
-      ha: blankContent(),
+      ...Object.fromEntries(TRANS_LANGS.map((l) => [l.code, blankContent()])),
     };
     return c;
   });
@@ -327,7 +325,7 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
         const tr = full.translations || {};
         setContent((prev) => {
           const next = { ...prev };
-          for (const lang of ['yo', 'ig', 'ha']) {
+          for (const lang of TRANS_LANGS.map((l) => l.code)) {
             if (tr[lang]) {
               next[lang] = {
                 memory_verse:    tr[lang].memory_verse      || '',
@@ -489,7 +487,7 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
         {/* ─── Language tabs ──────────────────────────────────────────────── */}
         <div className="mt-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-1 rounded-lg bg-zinc-50 p-1">
+            <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-50 p-1">
               {LANGS.map((l) => (
                 <button
                   key={l.code}
@@ -514,12 +512,14 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
             </div>
           )}
 
+          <div dir={dirOf(tab)}>
           <LangPanel
             lang={tab}
             content={content[tab]}
             onChange={(k, v) => setLang(tab, k, v)}
             mutateArr={(k, fn) => setLang(tab, k, fn(content[tab][k]))}
           />
+          </div>
         </div>
       </form>
     </Modal>

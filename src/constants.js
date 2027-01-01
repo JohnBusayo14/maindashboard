@@ -1,11 +1,27 @@
+// Every language admin-written content can be translated into. French,
+// Spanish, Portuguese, Chinese and Arabic were added in January 2027, when the
+// app's wording gained them; the server keeps the same list (utils/langs.js).
+// Content left blank in a language falls back to English in the app.
 export const LANGS = [
-  { code: 'en', label: 'English', flag: '🇬🇧' },
-  { code: 'yo', label: 'Yoruba',  flag: '🇳🇬' },
-  { code: 'ig', label: 'Igbo',    flag: '🇳🇬' },
-  { code: 'ha', label: 'Hausa',   flag: '🇳🇬' },
+  { code: 'en', label: 'English',    native: 'English',   flag: '🇬🇧' },
+  { code: 'yo', label: 'Yoruba',     native: 'Yorùbá',    flag: '🇳🇬' },
+  { code: 'ig', label: 'Igbo',       native: 'Igbo',      flag: '🇳🇬' },
+  { code: 'ha', label: 'Hausa',      native: 'Hausa',     flag: '🇳🇬' },
+  { code: 'fr', label: 'French',     native: 'Français',  flag: '🇫🇷' },
+  { code: 'es', label: 'Spanish',    native: 'Español',   flag: '🇪🇸' },
+  { code: 'pt', label: 'Portuguese', native: 'Português', flag: '🇵🇹' },
+  { code: 'zh', label: 'Chinese',    native: '中文',      flag: '🇨🇳' },
+  { code: 'ar', label: 'Arabic',     native: 'العربية',   flag: '🇸🇦', rtl: true },
 ];
 
 export const TRANS_LANGS = LANGS.filter((l) => l.code !== 'en');
+
+/** 'rtl' for a language written right to left (Arabic), for the dir attribute of its inputs. */
+export const dirOf = (code) => (LANGS.find((l) => l.code === code)?.rtl ? 'rtl' : undefined);
+
+// The old app's interface wording (Translations page, /api/translations/:lang)
+// exists in these three only; the current app carries its own wording.
+export const UI_STRING_LANGS = TRANS_LANGS.filter((l) => ['yo', 'ig', 'ha'].includes(l.code));
 
 export const CATEGORIES = [
   { id: 'children',     label: 'Children',     color: '#F97316', range: 'Ages 4 – 11' },

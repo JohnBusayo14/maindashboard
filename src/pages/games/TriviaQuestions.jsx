@@ -20,6 +20,7 @@ import { useToast } from '../../components/Toast.jsx';
 import Modal from '../../components/Modal.jsx';
 import Badge from '../../components/Badge.jsx';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
+import { TRANS_LANGS } from '../../constants.js';
 
 const PAGE = 50;
 const CSV_HEADER = 'level,difficulty,category,question,correct,wrong1,wrong2,wrong3,bible_reference,yo,ig,ha';
@@ -135,7 +136,7 @@ function QuestionForm({ initial, levels, categories, defaultLevel, req, toast, o
           onChange={(v) => setForm((f) => ({ ...f, translations: v }))}
           english={form}
         />
-        {['yo', 'ig', 'ha'].map((l) => <Err key={l} k={l} />)}
+        {TRANS_LANGS.map((l) => <Err key={l.code} k={l.code} />)}
       </div>
     </Modal>
   );

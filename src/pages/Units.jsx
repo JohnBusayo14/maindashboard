@@ -382,7 +382,7 @@ function UnitModal({ initial, activeCat, onClose, onSaved, req, toast }) {
             <span className="text-xs text-zinc-500">Blank fields fall back to English in the app.</span>
           </div>
 
-          <div className="mb-3 flex gap-1 rounded-lg bg-zinc-50 p-1 w-fit">
+          <div className="mb-3 flex flex-wrap gap-1 rounded-lg bg-zinc-50 p-1 w-fit">
             {[{ code: 'en', label: 'English' }, ...TRANS_LANGS].map((l) => {
               const filled =
                 l.code === 'en'
