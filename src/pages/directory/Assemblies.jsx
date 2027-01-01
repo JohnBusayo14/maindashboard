@@ -6,6 +6,7 @@
 // nothing is written until "Import" (a file with a problem imports nothing).
 // "Partial" rows show "Confirm address" in the app and no map button; "Mark
 // verified" once the address is confirmed. Hidden rows stay out of the app.
+// Church updates (saved on a church's Church profile) wait above the list.
 // API: /api/admin/assemblies (backend routes/assemblies.js).
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -18,6 +19,7 @@ import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
 import Modal from '../../components/Modal.jsx';
 import Badge from '../../components/Badge.jsx';
+import ChurchUpdates from './ChurchUpdates.jsx';
 
 const EMPTY = {
   name: '', kind: 'assembly', country: '', state: '', city: '', address: '', admin_region: '', district: '',
@@ -326,6 +328,8 @@ export default function Assemblies() {
           <button onClick={() => setEditing({})} className="btn-primary"><Plus className="h-4 w-4" /> New assembly</button>
         </div>
       </div>
+
+      <ChurchUpdates req={req} toast={toast} onChanged={load} />
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[220px] flex-1">
