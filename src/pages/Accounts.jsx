@@ -54,9 +54,12 @@ const describe = (e) => {
   if (e.action === 'signed_out_all') return `${d.devices || 0} device(s)`;
   if (e.action === 'signed_out_device') return d.device || '';
   if (e.action === 'account_updated') {
+    if (d.removed_from_church) return 'removed from the church';
     const bits = ['changed ' + (d.fields || []).map((f) => FIELD_LABEL[f] || f).join(', ')];
     if (d.from) bits.push(`email ${d.from} → ${d.to}`);
     if (d.role) bits.push(`role ${d.role[0]} → ${d.role[1]}`);
+    if (d.teacher_email_sent === true) bits.push('approval email sent');
+    if (d.teacher_email_sent === false) bits.push('approval email failed');
     return bits.join(' · ');
   }
   if (e.action === 'account_deleted') return [d.name, d.role].filter(Boolean).join(' · ');
