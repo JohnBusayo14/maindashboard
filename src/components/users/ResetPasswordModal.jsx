@@ -149,8 +149,15 @@ function CopyButton({ text, label }) {
   const [done, setDone] = useState(false);
   useEffect(() => { if (!done) return undefined; const t = setTimeout(() => setDone(false), 1600); return () => clearTimeout(t); }, [done]);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setDone(true); }
-    catch { window.prompt('Copy this:', text); }
+    try { await navigator.clipboard.writeText(text); }
+    catch {
+      // Clipboard blocked (http, old browser): fall back to a hidden textarea.
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } finally { ta.remove(); }
+    }
+    setDone(true);
   };
   return (
     <button type="button" onClick={copy} className="btn-ghost btn-sm">
