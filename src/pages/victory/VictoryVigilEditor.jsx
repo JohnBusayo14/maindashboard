@@ -8,15 +8,19 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Save, Plus, Trash2, Sparkles, BookOpen, Users, CheckCircle2,
+  Save, Plus, Trash2, BookOpen, Users, CheckCircle2, ChevronUp, ChevronDown,
   MessageCircle, Flame,
 } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
-import Badge from '../../components/Badge.jsx';
+import PageHeader, { Page } from '../../components/ui/PageHeader.jsx';
+import CopyField from '../../components/ui/CopyField.jsx';
+import { useConfirm } from '../../components/ui/ConfirmDialog.jsx';
+import { useCrumb } from '../../components/ui/Breadcrumbs.jsx';
+import { fmtDate } from '../../components/ui/format.js';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
 import {
   loadVigils, loadVigil, saveVigil, deleteVigil, loadMeta,
@@ -45,6 +49,7 @@ export default function VictoryVigilEditor() {
   const { api, key } = useAuth();
   const req    = useMemo(() => makeReq(api, key), [api, key]);
   const isNew  = !vigilId || vigilId === 'new';
+  const confirm = useConfirm();
 
   const [all,    setAll]    = useState([]);
   const [bookId, setBookId] = useState(null);
@@ -173,51 +178,39 @@ export default function VictoryVigilEditor() {
         nav(`/prayer-bulletin/vigil/${newId}`, { replace: true });
       }
     } catch (e) {
-      toast.error(e.message || 'Save failed.');
+      toast.error(e.message || 'The vigil could not be saved.');
     }
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete "${form.title}"? This cannot be undone.`)) return;
-    if (!bookId) return toast.error('Book not loaded yet.');
+    if (!(await confirm({ title: `Delete “${form.title || 'this vigil'}”?`, message: 'The vigil guide leaves the app for every group member.', confirmLabel: 'Delete vigil', irreversible: true }))) return;
+    if (!bookId) return toast.error('The book hasn’t loaded yet. Try again in a moment.');
     try {
       await deleteVigil(req, bookId, form);
       toast.success('Vigil deleted.');
       nav('/prayer-bulletin', { replace: true });
     } catch (e) {
-      toast.error(e.message || 'Delete failed.');
+      toast.error(e.message || 'The vigil could not be deleted.');
     }
   };
 
   const accent = GROUP_ACCENT[form.group] || '#1A56DB';
+  useCrumb(isNew ? 'New vigil' : (form.title || 'Vigil'));
 
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      {/* ── HEADER ────────────────────────────────────────────────────────── */}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link to="/prayer-bulletin" className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-600 hover:text-brand-700">
-            <ArrowLeft className="h-3 w-3" /> Prayer Bulletin
-          </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">
-            {isNew ? 'New vigil guide' : `${form.title || 'Vigil'} editor`}
-          </h1>
-          <p className="mt-1 max-w-xl text-sm text-zinc-500">
-            Edit the focus, scripture, inspirational message, discussion questions and prayer points
-            shown to {form.group?.toLowerCase()} groups when they open this vigil in the mobile app.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+    <Page>
+      <PageHeader title={isNew ? 'New vigil' : (form.title || 'Vigil')}
+        description={`The guide ${form.group?.toLowerCase() || 'group'} groups read together: message, discussion questions and prayer points.`}
+        actions={<>
           {!isNew && (
-            <button onClick={remove} className="btn-ghost text-red-600 hover:bg-red-50">
+            <button type="button" onClick={remove} className="btn-ghost text-red-600">
               <Trash2 className="h-3.5 w-3.5" /> Delete
             </button>
           )}
-          <button onClick={save} disabled={!dirty && !isNew} className="btn-primary">
+          <button type="button" onClick={save} disabled={!dirty && !isNew} className="btn-primary">
             <Save className="h-4 w-4" /> {dirty || isNew ? 'Save vigil' : 'Saved'}
           </button>
-        </div>
-      </div>
+        </>} />
 
       {/* ── TWO-COL LAYOUT ─────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -228,41 +221,33 @@ export default function VictoryVigilEditor() {
           <section className="card p-5">
             <SectionHead
               title="Vigil basics"
-              hint="Group, title and scheduling shown on the mobile vigil list."
+              hint="What the app's vigil list shows."
             />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="label">Audience group *</label>
-                <select className="input" value={form.group} onChange={set('group')}>
+                <label htmlFor="victory-vigi-group" className="label">Group</label>
+                <select id="victory-vigi-group" className="input" value={form.group} onChange={set('group')}>
                   {GROUP_OPTIONS.map((g) => <option key={g} value={g}>{g}</option>)}
                 </select>
               </div>
               <div>
-                <label className="label">Title *</label>
-                <input className="input" value={form.title} onChange={set('title')}
+                <label htmlFor="victory-vigi-title" className="label">Title</label>
+                <input id="victory-vigi-title" className="input" value={form.title} onChange={set('title')}
                        placeholder="Family Vigil 1" />
               </div>
               <div className="sm:col-span-2">
-                <label className="label">Focus *</label>
-                <input className="input" value={form.focus} onChange={set('focus')}
+                <label htmlFor="victory-vigi-focus" className="label">Focus</label>
+                <input id="victory-vigi-focus" className="input" value={form.focus} onChange={set('focus')}
                        placeholder="Victory Over Family Challenges and Household Battles" />
               </div>
               <div>
-                <label className="label">Scripture reference</label>
-                <input className="input" value={form.scripture} onChange={set('scripture')}
+                <label htmlFor="victory-vigi-scripture-reference" className="label">Scripture reference</label>
+                <input id="victory-vigi-scripture-reference" className="input" value={form.scripture} onChange={set('scripture')}
                        placeholder="Job 5:3-16; Nehemiah 4:14" />
               </div>
               <div>
-                <label className="label">Display date</label>
-                <input className="input" value={form.date} onChange={set('date')}
-                       placeholder="Monday, January 5, 2026" />
-              </div>
-              <div className="sm:col-span-2 flex items-center gap-3">
-                <label className="inline-flex items-center gap-2 text-sm text-ink">
-                  <input type="checkbox" checked={form.published} onChange={set('published')} className="h-4 w-4 accent-brand-600" />
-                  <span className="font-semibold">Published</span>
-                  <span className="text-zinc-500"> — visible in the mobile app</span>
-                </label>
+                <label htmlFor="victory-vigi-date" className="label">Date</label>
+                <input id="victory-vigi-date" type="date" className="input" value={form.date} onChange={set('date')} />
               </div>
             </div>
           </section>
@@ -284,16 +269,16 @@ export default function VictoryVigilEditor() {
           {/* Discussion */}
           <section className="card p-5">
             <SectionHead
-              title="Discussion / reflection questions"
+              title="Discussion questions"
               hint={`${form.discussion.length} ${form.discussion.length === 1 ? 'question' : 'questions'} · numbered automatically.`}
               right={
-                <button onClick={addEntry('discussion')} className="btn-soft text-xs">
+                <button onClick={addEntry('discussion')} className="btn-ghost btn-sm">
                   <Plus className="h-3.5 w-3.5" /> Add question
                 </button>
               }
             />
             {form.discussion.length === 0 ? (
-              <div className="rounded-lg bg-zinc-50 py-6 text-center text-sm text-zinc-500">
+              <div className="rounded-md border border-dashed border-zinc-200 py-6 text-center text-[13px] text-zinc-500">
                 No questions yet. These steer the group conversation between scripture and prayer.
               </div>
             ) : (
@@ -320,13 +305,13 @@ export default function VictoryVigilEditor() {
               title="Prayer points"
               hint={`${form.prayer_points.length} ${form.prayer_points.length === 1 ? 'point' : 'points'}`}
               right={
-                <button onClick={addEntry('prayer_points')} className="btn-soft text-xs">
+                <button onClick={addEntry('prayer_points')} className="btn-ghost btn-sm">
                   <Plus className="h-3.5 w-3.5" /> Add point
                 </button>
               }
             />
             {form.prayer_points.length === 0 ? (
-              <div className="rounded-lg bg-zinc-50 py-6 text-center text-sm text-zinc-500">
+              <div className="rounded-md border border-dashed border-zinc-200 py-6 text-center text-[13px] text-zinc-500">
                 No prayer points yet. Click <span className="font-semibold">Add point</span> to start.
               </div>
             ) : (
@@ -351,7 +336,7 @@ export default function VictoryVigilEditor() {
           <section className="card p-5">
             <SectionHead
               title="Translations"
-              hint="Add Yorùbá / Igbo / Hausa versions of any field. Members reading in those languages see your translation; missing fields fall back to English."
+              hint="This vigil in other languages. An empty field shows the English text."
             />
             <TranslationFields
               fields={[
@@ -374,11 +359,11 @@ export default function VictoryVigilEditor() {
           </section>
 
           {/* Sticky save bar */}
-          <div className="sticky bottom-4 z-10 flex items-center justify-between rounded-xl bg-white/95 px-4 py-3 ring-1 ring-zinc-200 shadow-card backdrop-blur">
-            <div className="text-[12.5px] font-semibold text-zinc-600">
+          <div className="sticky bottom-4 z-10 flex items-center justify-between rounded-lg border border-zinc-200 bg-raised/95 px-4 py-3 shadow-overlay backdrop-blur">
+            <div className="text-[13px] text-zinc-600" aria-live="polite">
               {dirty
-                ? <span className="text-amber-700">● Unsaved changes</span>
-                : <span className="text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> All changes saved</span>}
+                ? <span className="font-medium text-amber-700">Unsaved changes</span>
+                : <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> All changes saved</span>}
             </div>
             <button onClick={save} disabled={!dirty && !isNew} className="btn-primary">
               <Save className="h-4 w-4" /> {dirty || isNew ? 'Save vigil' : 'Saved'}
@@ -389,18 +374,15 @@ export default function VictoryVigilEditor() {
         {/* SIDEBAR: live preview */}
         <aside className="space-y-4">
           <div className="card overflow-hidden p-0">
-            <div
-              className="p-4 text-white"
-              style={{ background: `linear-gradient(135deg, ${accent} 0%, ${accent}cc 100%)` }}
-            >
-              <div className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.18em] backdrop-blur">
-                <Users className="h-3 w-3" /> {form.group} Vigil
+            <div className="p-4 text-[#fff]" style={{ backgroundColor: accent }}>
+              <div className="inline-flex items-center gap-1.5 text-[12px] font-medium">
+                <Users className="h-3.5 w-3.5" aria-hidden="true" /> {form.group} vigil
               </div>
-              <div className="mt-3 text-[10px] font-bold uppercase tracking-[0.18em] text-white/80">
-                {form.date || '—'}
+              <div className="mt-2 text-[12px] opacity-80">
+                {form.date ? fmtDate(form.date) : 'No date yet'}
               </div>
-              <div className="mt-1 text-[17px] font-bold leading-tight">
-                {form.focus || <span className="text-white/60">— Untitled —</span>}
+              <div className="mt-1 text-[17px] font-semibold leading-tight">
+                {form.focus || <span className="opacity-60">No focus yet</span>}
               </div>
             </div>
             <div className="p-5 space-y-4">
@@ -418,26 +400,19 @@ export default function VictoryVigilEditor() {
               <Stat label="Prayer points" value={form.prayer_points.filter((p) => p.trim()).length} icon={Flame} accent={accent} />
             </div>
             <div className="border-t border-zinc-100 bg-zinc-25 px-5 py-2.5 text-[11px] font-semibold text-zinc-500">
-              Live preview · how this vigil renders on mobile
+              Preview: roughly how the vigil looks in the app
             </div>
           </div>
 
-          <div className="card p-4">
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-500">Status</div>
-            <div className="mt-2 inline-flex">
-              {form.published
-                ? <Badge variant="green">Published</Badge>
-                : <Badge variant="amber">Draft</Badge>}
+          {!isNew && (
+            <div className="card p-4">
+              <div className="label">Vigil ID</div>
+              <CopyField value={form.id} label="Vigil ID" size="sm" />
             </div>
-            {!isNew && (
-              <div className="mt-3 text-[11px] text-zinc-500">
-                ID <code className="rounded bg-zinc-100 px-1.5 py-0.5">{form.id}</code>
-              </div>
-            )}
-          </div>
+          )}
         </aside>
       </div>
-    </div>
+    </Page>
   );
 }
 
@@ -456,23 +431,24 @@ function SectionHead({ title, hint, right }) {
 
 function ListRow({ index, value, accent, onChange, onUp, onDown, onRemove }) {
   return (
-    <div className="group flex items-start gap-2 rounded-lg ring-1 ring-zinc-200 bg-white p-2.5 transition focus-within:ring-brand-600/40">
+    <div className="group flex items-start gap-2 rounded-md border border-zinc-200 bg-raised p-2.5 transition focus-within:border-brand-500">
       <div className="flex flex-col items-center gap-1 pt-1.5">
-        <button onClick={onUp} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100" title="Move up">▲</button>
+        <button type="button" onClick={onUp} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label={`Move item ${index} up`}><ChevronUp className="h-3.5 w-3.5" /></button>
         <span
           className="flex h-6 w-6 items-center justify-center rounded-md text-[11.5px] font-bold tabular"
           style={{ backgroundColor: accent + '20', color: accent }}
         >{index}</span>
-        <button onClick={onDown} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100" title="Move down">▼</button>
+        <button type="button" onClick={onDown} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label={`Move item ${index} down`}><ChevronDown className="h-3.5 w-3.5" /></button>
       </div>
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
         rows={2}
+        aria-label={`Item ${index}`}
         className="flex-1 resize-none bg-transparent px-1 py-1 text-sm text-ink placeholder:text-zinc-400 focus:outline-none"
         placeholder="…"
       />
-      <button onClick={onRemove} className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600" title="Remove">
+      <button type="button" onClick={onRemove} className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remove item ${index}`}>
         <Trash2 className="h-4 w-4" />
       </button>
     </div>
@@ -481,13 +457,13 @@ function ListRow({ index, value, accent, onChange, onUp, onDown, onRemove }) {
 
 function Stat({ label, value, icon: Icon, accent }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-zinc-50 p-3">
+    <div className="flex items-center gap-3 rounded-md border border-zinc-200 p-3">
       <div className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: accent + '15' }}>
         <Icon className="h-4 w-4" style={{ color: accent }} />
       </div>
       <div>
-        <div className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-zinc-500">{label}</div>
-        <div className="text-[18px] font-extrabold tabular text-ink">{value}</div>
+        <div className="text-[12px] text-zinc-500">{label}</div>
+        <div className="tabular text-[18px] font-semibold text-ink">{value}</div>
       </div>
     </div>
   );

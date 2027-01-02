@@ -1,50 +1,38 @@
 // src/pages/victory/VictoryMonth.jsx
 // ─────────────────────────────────────────────────────────────────────────────
-// Victory Month — admin landing page.
+// Prayer Bulletin — the Victory Month book's overview.
 //
-// Layout:
-//   1. Title row + actions (Edit metadata · Reset to seed · + New vigil)
-//   2. Theme hero — gradient banner with the book's year/theme/window
-//   3. Progress card — single horizontal "completion" bar + four stat tiles
-//   4. Segmented tab switcher (30 Days · Vigils) with counts
-//   5. Days panel — search + filter chips + day cards grouped by week
-//   6. Vigils panel — large gradient cards, one per group
+//   Days · Vigils   tables of every entry; a row opens its own editor page.
+//   Gaps            what each entry is still missing. The entry list only has
+//                   focus, scripture and date, so this tab loads every entry in
+//                   full when opened (and only then).
 //
-// The page is read-only-ish: each item links to its own dedicated editor
-// (VictoryDayEditor / VictoryVigilEditor). This screen's job is to make it
-// easy to find, audit, and bulk-publish content — not to edit it inline.
+// The theme is the book's subtitle: it is edited on the book's Settings tab.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Sparkles, BookOpen, Users, CalendarDays, Search, Edit3, Pencil,
-  CheckCircle2, Circle, ChevronRight, FlameKindling, Plus, EyeOff, Eye,
-  RotateCcw, AlertTriangle, MessageSquare, ListChecks, Star, Layers,
-  ClipboardCheck, Download, Upload, FileJson, Copy,
+  BookOpen, Users, CheckCircle2, Circle, ChevronRight, Plus, MoreHorizontal,
+  Download, Upload, FileJson, Copy, RefreshCcw, Settings2,
 } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
 import Modal from '../../components/Modal.jsx';
-import Badge from '../../components/Badge.jsx';
+import PageHeader, { Page } from '../../components/ui/PageHeader.jsx';
+import Tabs from '../../components/ui/Tabs.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
+import Segmented from '../../components/ui/Segmented.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import EmptyState from '../../components/ui/EmptyState.jsx';
+import { SkeletonLines } from '../../components/ui/Skeleton.jsx';
+import Menu, { MenuItem } from '../../components/ui/Menu.jsx';
+import { fmtDate } from '../../components/ui/format.js';
 import {
-  loadMeta, saveMeta, loadDays, saveDay, loadVigils, saveVigil,
-  stats, SEED_META, GROUP_ACCENT, GROUP_OPTIONS,
+  loadMeta, loadDays, loadDay, saveDay, loadVigils, loadVigil, saveVigil,
+  SEED_META, GROUP_ACCENT, GROUP_OPTIONS,
 } from './victoryData.js';
-
-const TABS = [
-  { id: 'days',   label: '30 Days', icon: CalendarDays },
-  { id: 'vigils', label: 'Vigils',  icon: Users },
-  { id: 'audit',  label: 'Audit',   icon: ClipboardCheck },
-];
-
-const FILTERS = [
-  { id: 'all',         label: 'All' },
-  { id: 'with-content',label: 'Has message' },
-  { id: 'missing',     label: 'Missing message' },
-  { id: 'unpublished', label: 'Drafts' },
-];
 
 export default function VictoryMonth() {
   const toast = useToast();
@@ -56,357 +44,137 @@ export default function VictoryMonth() {
   const [days,   setDays]   = useState([]);
   const [vigils, setVigils] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError]   = useState('');
   const [tab,    setTab]    = useState('days');
-  const [q,      setQ]      = useState('');
   const [filter, setFilter] = useState('all');
-  const [editingMeta, setEditingMeta] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
 
-  // Pull everything from the backend in parallel. Each call cache-misses on
-  // first run, then becomes fast; admin sees fresh data on every page mount.
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const [m, d, v] = await Promise.all([
         loadMeta(req).catch(() => ({ ...SEED_META })),
-        loadDays(req).catch(() => []),
-        loadVigils(req).catch(() => []),
+        loadDays(req),
+        loadVigils(req),
       ]);
-      setMeta(m);
-      setDays(d);
-      setVigils(v);
+      setMeta(m); setDays(d); setVigils(v); setError('');
     } catch (e) {
-      toast.error(e.message || 'Failed to load Prayer Bulletin content.');
+      setError(e.message || 'The Prayer Bulletin could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
+  }, [req]);
   useEffect(() => { refresh(); }, [refresh]);
 
-  const summary = useMemo(() => stats(days, vigils), [days, vigils]);
+  const written = days.filter((d) => d.focus?.trim()).length;
+  const missingGroups = GROUP_OPTIONS.filter((g) => !vigils.some((v) => v.group === g));
+  const nextDay = days.length ? Math.max(...days.map((d) => d.day)) + 1 : 1;
 
-  const filteredDays = useMemo(() => {
-    let arr = days;
-    if (filter === 'with-content') {
-      arr = arr.filter((d) => !!(d.message || (d.prayer_points && d.prayer_points.length)));
-    } else if (filter === 'missing') {
-      arr = arr.filter((d) => !d.message);
-    } else if (filter === 'unpublished') {
-      arr = arr.filter((d) => d.published === false);
-    }
-    if (q.trim()) {
-      const term = q.toLowerCase();
-      arr = arr.filter((d) =>
-        d.focus?.toLowerCase().includes(term) ||
-        d.scripture?.toLowerCase().includes(term) ||
-        d.date?.toLowerCase().includes(term),
-      );
-    }
-    return arr;
-  }, [days, filter, q]);
+  const dayRows = useMemo(() => {
+    if (filter === 'written') return days.filter((d) => d.focus?.trim());
+    if (filter === 'empty') return days.filter((d) => !d.focus?.trim());
+    return days;
+  }, [days, filter]);
 
-  // Group days into "weeks" so the grid breaks into Week 1 / Week 2 / etc.
-  // This is a purely visual aid — the underlying data is still flat.
-  const weeks = useMemo(() => {
-    const map = new Map();
-    filteredDays.forEach((d) => {
-      const w = Math.ceil(d.day / 7);
-      if (!map.has(w)) map.set(w, []);
-      map.get(w).push(d);
-    });
-    return Array.from(map.entries()).sort((a, b) => a[0] - b[0]);
-  }, [filteredDays]);
-
-  // Bulk publish/unpublish — loop through each day and persist via the
-  // single-entry upsert. The `published` column doesn't exist on the DB yet
-  // (it's stored client-side via the bundled flag), so this is currently a
-  // no-op on the backend but updates the local table for the immediate UI.
-  // When a published column lands, swap the body for a Promise.all of saveDay
-  // calls; the toast message + refresh are already in place.
-  const bulkPublish = async (val) => {
-    try {
-      const next = days.map((d) => ({ ...d, published: val }));
-      setDays(next);
-      toast.success(val ? 'All days marked published.' : 'All days marked draft.');
-    } catch (e) {
-      toast.error(e.message || 'Bulk publish failed.');
-    }
-  };
-
-  // Reset → just reload from the backend. The old behaviour ("restore seed
-  // content from localStorage") doesn't apply now that the DB is the source
-  // of truth; if the admin wants to bulk-restore, they can re-run the
-  // backend's seed script. The button keeps its UX (confirm dialog → refresh).
-  const resetSeed = async () => {
-    setConfirmReset(false);
-    await refresh();
-    toast.success('Reloaded latest content from server.');
-  };
-
-  const completionPct = days.length
-    ? Math.round((summary.daysWithContent / summary.daysTotal) * 100)
-    : 0;
+  const dayColumns = [
+    { id: 'day', header: 'Day', align: 'right', hideable: false, sortValue: (d) => d.day, className: 'w-14',
+      cell: (d) => <span className="font-mono text-[12px] text-zinc-500">{String(d.day).padStart(2, '0')}</span> },
+    { id: 'focus', header: 'Focus', hideable: false, sortValue: (d) => d.focus || '',
+      cell: (d) => d.focus
+        ? <div className="min-w-0"><div className="line-clamp-2 font-medium text-ink">{d.focus}</div>{d.scripture && <div className="mt-0.5 text-[12px] text-zinc-500">{d.scripture}</div>}</div>
+        : <StatusBadge tone="warning">Not written yet</StatusBadge> },
+    { id: 'date', header: 'Date', hideBelow: 'md', sortValue: (d) => d.day, cell: (d) => <span className="whitespace-nowrap text-zinc-500">{d.date ? fmtDate(d.date) : '—'}</span> },
+  ];
+  const vigilColumns = [
+    { id: 'group', header: 'Group', hideable: false, sortValue: (v) => v.group,
+      cell: (v) => (
+        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: GROUP_ACCENT[v.group] || '#6366F1' }} aria-hidden="true" />
+          {v.group}{v.entry_number > 1 ? ` ${v.entry_number}` : ''}
+        </span>
+      ) },
+    { id: 'focus', header: 'Focus', hideable: false, sortValue: (v) => v.focus || v.title || '',
+      cell: (v) => (v.focus || v.title)
+        ? <div className="min-w-0"><div className="line-clamp-2 font-medium text-ink">{v.focus || v.title}</div>{v.scripture && <div className="mt-0.5 text-[12px] text-zinc-500">{v.scripture}</div>}</div>
+        : <StatusBadge tone="warning">Not written yet</StatusBadge> },
+    { id: 'date', header: 'Date', hideBelow: 'md', cell: (v) => <span className="whitespace-nowrap text-zinc-500">{v.date ? fmtDate(v.date) : '—'}</span> },
+  ];
 
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      {/* ── HEADER ─────────────────────────────────────────────────────────── */}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
-            Content · Devotional Books
-          </div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Prayer Bulletin</h1>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-500">
-            Edit the 30-day prayer bulletin and group vigil guides shown inside
-            the GOFAMINT mobile app. Pick any day or vigil below to open its
-            dedicated editor — the live preview on the editor mirrors what the
-            user sees on mobile.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button onClick={() => setConfirmReset(true)} className="btn-ghost" disabled={loading}>
-            <RotateCcw className="h-3.5 w-3.5" /> {loading ? 'Loading…' : 'Refresh'}
-          </button>
-          <button onClick={() => setBulkOpen(true)} className="btn-ghost"
-                  title="Bulk import / export days + vigils as JSON">
-            <FileJson className="h-3.5 w-3.5" /> Import / Export
-          </button>
-          <button onClick={() => setEditingMeta(true)} className="btn-ghost">
-            <Pencil className="h-3.5 w-3.5" /> Edit metadata
-          </button>
-          <button
-            onClick={() => {
-              const nextNum = days.length ? Math.max(...days.map((d) => d.day)) + 1 : 1;
-              nav(`/prayer-bulletin/day/${nextNum}`);
-            }}
-            className="btn-ghost"
-          >
-            <Plus className="h-4 w-4" /> New day
-          </button>
-          <button onClick={() => nav('/prayer-bulletin/vigil/new')} className="btn-primary">
-            <Plus className="h-4 w-4" /> New vigil
-          </button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader title="Prayer Bulletin"
+        description={meta.theme ? `Victory Month ${meta.year}: “${meta.theme}”. Open a day or a vigil to edit it.` : 'The 30-day prayer bulletin and its group vigils. Open a day or a vigil to edit it.'}
+        actions={<>
+          <Menu label="More" width="w-60" trigger={(p) => (
+            <button {...p} className="btn-ghost px-2.5" aria-label="More actions"><MoreHorizontal className="h-4 w-4" /></button>
+          )}>
+            <MenuItem icon={RefreshCcw} onSelect={refresh}>Reload from the server</MenuItem>
+            <MenuItem icon={FileJson} onSelect={() => setBulkOpen(true)}>Import or export</MenuItem>
+            {meta.bookId && <MenuItem icon={Settings2} onSelect={() => nav(`/library/${meta.bookId}/settings`)}>Book settings and theme</MenuItem>}
+          </Menu>
+          <button type="button" onClick={() => nav(`/prayer-bulletin/day/${nextDay}`)} className="btn-ghost"><Plus className="h-4 w-4" /> New day</button>
+          <button type="button" onClick={() => nav('/prayer-bulletin/vigil/new')} className="btn-primary"><Plus className="h-4 w-4" /> New vigil</button>
+        </>}>
+        <Tabs label="Prayer Bulletin" value={tab} onChange={setTab} tabs={[
+          { id: 'days', value: 'days', label: 'Days', count: loading ? undefined : days.length },
+          { id: 'vigils', value: 'vigils', label: 'Vigils', count: loading ? undefined : vigils.length },
+          { id: 'gaps', value: 'gaps', label: 'Gaps' },
+        ]} />
+      </PageHeader>
 
-      {/* ── THEME HERO ─────────────────────────────────────────────────────── */}
-      <ThemeHero meta={meta} summary={summary} />
-
-      {/* ── PROGRESS CARD ──────────────────────────────────────────────────── */}
-      <section className="mt-5 card p-5">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <div className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-zinc-500">
-              Content readiness
-            </div>
-            <div className="mt-1 text-[15px] font-semibold text-ink">
-              {summary.daysWithContent} of {summary.daysTotal} days have content
-              <span className="ml-2 text-zinc-500">· {completionPct}% ready</span>
+      {!loading && !error && (
+        <dl className="mb-6 grid grid-cols-1 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-raised sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="px-5 py-4">
+            <dt className="text-[13px] text-zinc-500">Days with a focus</dt>
+            <dd className="mt-1 flex items-baseline gap-1.5"><span className="tabular text-2xl font-semibold text-ink">{written}</span><span className="text-[13px] text-zinc-500">of {days.length}</span></dd>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
+              <div className="h-full rounded-full bg-brand-600" style={{ width: `${days.length ? Math.round((written / days.length) * 100) : 0}%` }} />
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button onClick={() => bulkPublish(true)}  className="btn-soft text-xs">
-              <Eye className="h-3.5 w-3.5" /> Publish all days
-            </button>
-            <button onClick={() => bulkPublish(false)} className="btn-soft text-xs text-amber-700">
-              <EyeOff className="h-3.5 w-3.5" /> Set all to draft
-            </button>
+          <div className="px-5 py-4">
+            <dt className="text-[13px] text-zinc-500">Group vigils</dt>
+            <dd className="mt-1 flex items-baseline gap-1.5"><span className="tabular text-2xl font-semibold text-ink">{vigils.length}</span><span className="text-[13px] text-zinc-500">for {GROUP_OPTIONS.length - missingGroups.length} of {GROUP_OPTIONS.length} groups</span></dd>
           </div>
-        </div>
-        <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-zinc-100">
-          <div
-            className="h-2.5 rounded-full bg-gradient-to-r from-brand-600 to-indigo-600 transition-all"
-            style={{ width: `${completionPct}%` }}
-          />
-        </div>
+          <div className="px-5 py-4">
+            <dt className="text-[13px] text-zinc-500">No vigil yet</dt>
+            <dd className="mt-1 text-[13px] text-ink">
+              {missingGroups.length ? missingGroups.join(', ') : <span className="text-emerald-700">Every group has one</span>}
+            </dd>
+            {missingGroups.length > 0 && <button type="button" onClick={() => nav('/prayer-bulletin/vigil/new')} className="mt-2 text-[13px] font-medium text-brand-600 hover:underline">Add a vigil</button>}
+          </div>
+        </dl>
+      )}
 
-        {/* Stat tiles */}
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat icon={CalendarDays}  label="Days published"    value={summary.daysPublished} hint={`of ${summary.daysTotal}`}    accent="text-brand-600" />
-          <Stat icon={ListChecks}    label="Days with message" value={summary.daysWithContent} hint={`of ${summary.daysTotal}`} accent="text-indigo-600" />
-          <Stat icon={Users}         label="Group vigils"      value={summary.vigilsTotal} hint={`${summary.vigilsWithContent} populated`} accent="text-rose-600" />
-          <Stat icon={FlameKindling} label="Theme year"        value={meta.year}            hint={meta.window} accent="text-amber-600" />
-        </div>
-      </section>
-
-      {/* ── TAB SWITCHER (segmented pill) ──────────────────────────────────── */}
-      <div className="mt-6 inline-flex rounded-xl bg-zinc-100 p-1">
-        {TABS.map((t) => {
-          const Icon = t.icon;
-          const active = tab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={
-                'inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition ' +
-                (active
-                  ? 'bg-white text-ink shadow-sm ring-1 ring-zinc-200'
-                  : 'text-zinc-500 hover:text-ink')
-              }
-            >
-              <Icon className="h-4 w-4" />
-              {t.label}
-              <span className={
-                'ml-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-bold ' +
-                (active ? 'bg-brand-50 text-brand-700' : 'bg-zinc-200 text-zinc-600')
-              }>
-                {t.id === 'days' ? days.length : vigils.length}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── DAYS TAB ──────────────────────────────────────────────────────── */}
       {tab === 'days' && (
-        <>
-          {/* Search + filters */}
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <div className="relative max-w-sm flex-1 min-w-[220px]">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-              <input
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Search focus, scripture or date…"
-                className="w-full rounded-lg ring-1 ring-zinc-200 bg-white pl-8 pr-3 py-2 text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
-              />
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {FILTERS.map((f) => {
-                const active = f.id === filter;
-                return (
-                  <button
-                    key={f.id}
-                    onClick={() => setFilter(f.id)}
-                    className={
-                      'rounded-md px-2.5 py-1.5 text-[12.5px] font-semibold transition ' +
-                      (active
-                        ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-150')
-                    }
-                  >
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-            <span className="ml-auto text-xs text-zinc-500">
-              {filteredDays.length} of {days.length} shown
-            </span>
-          </div>
-
-          {/* Day cards grouped by week */}
-          {filteredDays.length === 0 ? (
-            <div className="mt-6 card py-14 text-center">
-              <BookOpen className="mx-auto h-7 w-7 text-zinc-300" />
-              <div className="mt-2 text-sm font-semibold text-zinc-600">No days match this filter.</div>
-              <div className="mt-1 text-xs text-zinc-400">Try clearing search or switching filter.</div>
-            </div>
-          ) : (
-            <div className="mt-5 space-y-6">
-              {weeks.map(([w, list]) => (
-                <section key={w}>
-                  <div className="mb-3 flex items-center gap-3">
-                    <div className="inline-flex items-center gap-2 rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-brand-700">
-                      <Layers className="h-3 w-3" /> Week {w}
-                    </div>
-                    <div className="flex-1 border-t border-zinc-200" />
-                    <span className="text-[11px] font-semibold text-zinc-500">
-                      Days {list[0].day}–{list[list.length - 1].day}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {list.map((d) => (
-                      <DayCard key={d.day} d={d} onOpen={() => nav(`/prayer-bulletin/day/${d.day}`)} />
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </>
+        <DataTable label="Days" columns={dayColumns} rows={dayRows} rowKey={(d) => d.day} loading={loading} error={error} onRetry={refresh}
+          searchText={(d) => `${d.day} ${d.focus || ''} ${d.scripture || ''} ${d.date || ''}`} searchPlaceholder="Search days" storageKey="bulletin-days"
+          initialSort={{ id: 'day', dir: 'asc' }} pageSize={50}
+          filters={<Segmented label="Show" value={filter} onChange={setFilter} options={[
+            { value: 'all', label: 'All', count: days.length },
+            { value: 'written', label: 'Written', count: written },
+            { value: 'empty', label: 'Not written yet', count: days.length - written },
+          ]} />}
+          onRowClick={(d) => nav(`/prayer-bulletin/day/${d.day}`)}
+          rowActions={(d) => [{ label: 'Open the editor', icon: ChevronRight, to: `/prayer-bulletin/day/${d.day}` }]}
+          empty={{ icon: BookOpen, title: filter === 'all' ? 'No days yet' : 'None here', description: filter === 'all' ? 'Add the first day of the bulletin.' : 'No day matches this filter.',
+            action: filter === 'all'
+              ? <button type="button" onClick={() => nav('/prayer-bulletin/day/1')} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New day</button>
+              : <button type="button" onClick={() => setFilter('all')} className="btn-ghost btn-sm">Show all</button> }} />
       )}
 
-      {/* ── VIGILS TAB ────────────────────────────────────────────────────── */}
       {tab === 'vigils' && (
-        <div className="mt-6">
-          <div className="mb-4 flex items-center justify-between">
-            <div>
-              <div className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-zinc-500">
-                Group vigils
-              </div>
-              <div className="mt-0.5 text-sm text-zinc-500">
-                Standalone vigil guides — Family · Youth · Women · Men · General. Click a card to edit.
-              </div>
-            </div>
-            <button onClick={() => nav('/prayer-bulletin/vigil/new')} className="btn-primary">
-              <Plus className="h-4 w-4" /> New vigil
-            </button>
-          </div>
-
-          {/* Render one section per group, even if empty — admins see all five
-              categories at a glance and can spot which ones need content. */}
-          <div className="space-y-7">
-            {GROUP_OPTIONS.map((group) => {
-              const inGroup = vigils.filter((v) => v.group === group);
-              const accent = GROUP_ACCENT[group] || '#6366F1';
-              return (
-                <section key={group}>
-                  <div className="mb-3 flex items-center gap-3">
-                    <span
-                      className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider"
-                      style={{ backgroundColor: accent + '15', color: accent }}
-                    >
-                      <Users className="h-3 w-3" /> {group} vigil{group === 'Family' || inGroup.length !== 1 ? 's' : ''}
-                      <span className="rounded-md bg-white/70 px-1.5 py-0.5 text-[10px] font-bold tabular" style={{ color: accent }}>
-                        {inGroup.length}
-                      </span>
-                    </span>
-                    <div className="h-px flex-1" style={{ background: `linear-gradient(to right, ${accent}55, transparent)` }} />
-                  </div>
-
-                  {inGroup.length === 0 ? (
-                    <button
-                      onClick={() => nav('/prayer-bulletin/vigil/new')}
-                      className="group block w-full rounded-2xl border-2 border-dashed bg-zinc-25/40 py-8 text-center transition hover:bg-zinc-50"
-                      style={{ borderColor: accent + '55' }}
-                    >
-                      <div
-                        className="mx-auto inline-flex h-9 w-9 items-center justify-center rounded-full"
-                        style={{ backgroundColor: accent + '18', color: accent }}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </div>
-                      <div className="mt-2 text-sm font-semibold text-ink">
-                        No {group.toLowerCase()} vigil yet
-                      </div>
-                      <div className="mt-0.5 text-xs text-zinc-500">
-                        Click to draft this vigil's focus, scripture and prayer points.
-                      </div>
-                    </button>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-                      {inGroup.map((v) => (
-                        <VigilCard key={v.id} v={v} onOpen={() => nav(`/prayer-bulletin/vigil/${v.id}`)} />
-                      ))}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        </div>
+        <DataTable label="Vigils" columns={vigilColumns} rows={vigils} loading={loading} error={error} onRetry={refresh}
+          searchText={(v) => `${v.group} ${v.focus || ''} ${v.title || ''} ${v.scripture || ''}`} searchPlaceholder="Search vigils" storageKey="bulletin-vigils"
+          onRowClick={(v) => nav(`/prayer-bulletin/vigil/${v.id}`)}
+          rowActions={(v) => [{ label: 'Open the editor', icon: ChevronRight, to: `/prayer-bulletin/vigil/${v.id}` }]}
+          empty={{ icon: Users, title: 'No vigils yet', description: 'Write a vigil guide for each group: Family, Youth, Women, Men and General.',
+            action: <button type="button" onClick={() => nav('/prayer-bulletin/vigil/new')} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New vigil</button> }} />
       )}
 
-      {/* ── AUDIT TAB ─────────────────────────────────────────────────────── */}
-      {tab === 'audit' && (
-        <AuditPanel days={days} vigils={vigils} onOpenDay={(n) => nav(`/prayer-bulletin/day/${n}`)}
-                    onOpenVigil={(id) => nav(`/prayer-bulletin/vigil/${id}`)} />
+      {tab === 'gaps' && !loading && (
+        <Gaps req={req} days={days} vigils={vigils} onOpenDay={(n) => nav(`/prayer-bulletin/day/${n}`)} onOpenVigil={(id) => nav(`/prayer-bulletin/vigil/${id}`)} />
       )}
 
-      {/* ── BULK IMPORT / EXPORT MODAL ───────────────────────────────────── */}
       {bulkOpen && (
         <BulkModal
           days={days}
@@ -414,10 +182,8 @@ export default function VictoryMonth() {
           meta={meta}
           onClose={() => setBulkOpen(false)}
           onApply={async (parsed) => {
-            // Apply imported days + vigils one-by-one through the upsert
-            // endpoint. Single-shot bulk endpoint exists (seedBulk) but the
-            // per-row form gives clearer error reporting if one entry fails.
-            if (!meta?.bookId) return toast.error('Book not loaded yet.');
+            // One upsert per entry, so one bad entry doesn't stop the rest.
+            if (!meta?.bookId) return toast.error('The book hasn’t loaded yet. Try again in a moment.');
             let okDays = 0, okVigils = 0, fail = 0;
             for (const d of parsed.days || []) {
               try { await saveDay(req, meta.bookId, d); okDays++; } catch { fail++; }
@@ -427,284 +193,35 @@ export default function VictoryMonth() {
             }
             await refresh();
             setBulkOpen(false);
-            const detail = `${okDays} day${okDays===1?'':'s'} · ${okVigils} vigil${okVigils===1?'':'s'} imported${fail ? ` · ${fail} failed` : ''}.`;
+            const detail = `Imported ${okDays} day${okDays === 1 ? '' : 's'} and ${okVigils} vigil${okVigils === 1 ? '' : 's'}${fail ? `; ${fail} failed` : ''}.`;
             if (fail) toast.error(detail);
             else      toast.success(detail);
           }}
         />
       )}
-
-      {/* ── META MODAL ────────────────────────────────────────────────────── */}
-      {editingMeta && (
-        <MetaModal
-          initial={meta}
-          onClose={() => setEditingMeta(false)}
-          onSaved={async (next) => {
-            try {
-              await saveMeta(req, { ...next, bookId: meta.bookId });
-              setMeta(next);
-              setEditingMeta(false);
-              toast.success('Book metadata updated.');
-            } catch (e) {
-              toast.error(e.message || 'Failed to save metadata.');
-            }
-          }}
-        />
-      )}
-
-      {/* ── REFRESH CONFIRM ─────────────────────────────────────────────────── */}
-      {confirmReset && (
-        <Modal
-          open
-          onClose={() => setConfirmReset(false)}
-          title="Refresh content from server?"
-          sub="Pulls the latest days, vigils, and metadata from the backend. Useful after another admin makes edits, or to discard any in-flight unsaved changes on this page."
-          size="sm"
-          footer={
-            <>
-              <button onClick={() => setConfirmReset(false)} className="btn-ghost">Cancel</button>
-              <button onClick={resetSeed} className="btn-primary">
-                <RotateCcw className="h-4 w-4" /> Refresh
-              </button>
-            </>
-          }>
-          <div className="rounded-lg bg-rose-50 p-3 text-[13px] text-rose-700">
-            All inspirational messages, prayer points and intercession edits will be cleared.
-            Day focus, dates and scripture references will return to the seed values.
-          </div>
-        </Modal>
-      )}
-    </div>
+    </Page>
   );
 }
 
-// ── Sub-components ──────────────────────────────────────────────────────────
-function ThemeHero({ meta, summary }) {
-  return (
-    <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-600 via-indigo-600 to-indigo-700 p-6 text-white shadow-cta">
-      {/* decorative orbs */}
-      <div className="pointer-events-none absolute -right-12 -top-12 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
-      <div className="pointer-events-none absolute -bottom-16 -left-12 h-44 w-44 rounded-full bg-white/10 blur-2xl" />
+/** Loads every entry in full, then shows what each one is missing. */
+function Gaps({ req, days, vigils, onOpenDay, onOpenVigil }) {
+  const [full, setFull] = useState(null);
+  const [error, setError] = useState('');
+  const load = useCallback(async () => {
+    setError(''); setFull(null);
+    try {
+      const [d, v] = await Promise.all([
+        Promise.all(days.map((x) => loadDay(req, x.day).catch(() => x))),
+        Promise.all(vigils.map((x) => loadVigil(req, x).catch(() => x))),
+      ]);
+      setFull({ days: d, vigils: v });
+    } catch (e) { setError(e.message || 'The entries could not be loaded.'); }
+  }, [req, days, vigils]);
+  useEffect(() => { load(); }, [load]);
 
-      <div className="relative grid items-center gap-6 sm:grid-cols-3">
-        <div className="sm:col-span-2">
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-white/80">
-            {meta.year} · PRAYER BULLETIN
-          </div>
-          <div className="mt-2 text-[26px] font-extrabold tracking-tight leading-tight">
-            {meta.theme}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[12px] font-semibold backdrop-blur">
-              <CalendarDays className="h-3.5 w-3.5" /> {meta.window}
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[12px] font-semibold backdrop-blur">
-              <Star className="h-3.5 w-3.5" /> {summary.daysTotal} days
-            </div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-[12px] font-semibold backdrop-blur">
-              <Users className="h-3.5 w-3.5" /> {summary.vigilsTotal} vigils
-            </div>
-          </div>
-          <div className="mt-3 text-[12.5px] text-white/85">{meta.organisation}</div>
-        </div>
-        <div className="text-right">
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-white/70">Bulletin</div>
-          <div className="mt-1 text-5xl font-black tracking-tighter">{meta.pages}</div>
-          <div className="text-[11px] font-semibold text-white/80">pages</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Stat({ icon: Icon, label, value, hint, accent = 'text-brand-600' }) {
-  return (
-    <div className="rounded-xl bg-zinc-25 p-4 ring-1 ring-zinc-100">
-      <div className="flex items-start justify-between">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
-        <Icon className={`h-4 w-4 ${accent}`} />
-      </div>
-      <div className="mt-2 text-[24px] font-bold tracking-tight text-ink tabular">{value}</div>
-      {hint && <div className="mt-0.5 text-[11.5px] text-zinc-500">{hint}</div>}
-    </div>
-  );
-}
-
-function DayCard({ d, onOpen }) {
-  const hasMessage = !!d.message;
-  const ppCount    = d.prayer_points?.length || 0;
-  const hasInter   = !!d.intercession;
-  const published  = d.published !== false;
-  const ready      = hasMessage && ppCount > 0;
-
-  return (
-    <button
-      onClick={onOpen}
-      className="group relative w-full overflow-hidden rounded-2xl bg-white p-4 text-left ring-1 ring-zinc-200 transition hover:-translate-y-0.5 hover:shadow-cta hover:ring-brand-200"
-    >
-      {/* status stripe */}
-      <div
-        className={
-          'absolute left-0 top-0 h-full w-1 ' +
-          (ready ? 'bg-emerald-500' : hasMessage ? 'bg-amber-500' : 'bg-zinc-300')
-        }
-      />
-
-      <div className="flex items-start gap-3">
-        <div className="flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-indigo-600 text-white shadow-sm">
-          <span className="text-[10px] font-bold leading-none opacity-80">DAY</span>
-          <span className="text-[18px] font-extrabold leading-none tracking-tight">{d.day}</span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-[10.5px] font-semibold uppercase tracking-wider text-zinc-500 truncate">
-            {d.date?.split(',')[1]?.trim() || d.date || '—'}
-          </div>
-          <div className="mt-0.5 text-[14px] font-bold leading-snug tracking-tight text-ink line-clamp-2">
-            {d.focus || <span className="text-zinc-400">— Untitled —</span>}
-          </div>
-        </div>
-        {published
-          ? <Badge variant="green">Live</Badge>
-          : <Badge variant="amber">Draft</Badge>}
-      </div>
-
-      {!!d.scripture && (
-        <div className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-indigo-50 px-2 py-1 text-[11px] font-bold text-indigo-700">
-          <BookOpen className="h-3 w-3" /> {d.scripture}
-        </div>
-      )}
-
-      <div className="mt-3 grid grid-cols-3 gap-2 text-center text-[11px]">
-        <Check icon={MessageSquare} value={hasMessage ? '✓' : '—'} ok={hasMessage}     label="Message" />
-        <Check icon={ListChecks}    value={ppCount || '—'}         ok={ppCount > 0}    label="Points" />
-        <Check icon={Star}          value={hasInter ? '✓' : '—'}   ok={hasInter}       label="Focus prayer" />
-      </div>
-
-      <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-semibold text-brand-700 group-hover:text-brand-800">
-        <Edit3 className="h-3.5 w-3.5" /> Open editor <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-      </div>
-    </button>
-  );
-}
-
-function Check({ icon: Icon, value, ok, label }) {
-  return (
-    <div className={'rounded-lg py-2 ' + (ok ? 'bg-emerald-50' : 'bg-zinc-50')}>
-      <Icon className={'mx-auto h-3.5 w-3.5 ' + (ok ? 'text-emerald-600' : 'text-zinc-400')} />
-      <div className={'mt-1 text-[12.5px] font-extrabold tabular ' + (ok ? 'text-emerald-700' : 'text-zinc-500')}>
-        {value}
-      </div>
-      <div className="text-[9.5px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
-    </div>
-  );
-}
-
-function VigilCard({ v, onOpen }) {
-  const accent  = GROUP_ACCENT[v.group] || '#6366F1';
-  const hasMsg  = !!v.message;
-  const pp      = v.prayer_points?.length || 0;
-  const discuss = v.discussion?.length || 0;
-  const ready   = hasMsg && pp > 0;
-
-  return (
-    <button
-      onClick={onOpen}
-      className="group relative w-full overflow-hidden rounded-2xl bg-white p-5 text-left ring-1 ring-zinc-200 transition hover:-translate-y-0.5 hover:shadow-cta hover:ring-brand-200"
-    >
-      {/* group-coloured side stripe */}
-      <div className="absolute left-0 top-0 h-full w-1.5" style={{ backgroundColor: accent }} />
-      {/* corner orb */}
-      <div
-        className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full blur-2xl"
-        style={{ backgroundColor: accent + '22' }}
-      />
-
-      <div className="flex items-start justify-between">
-        <span
-          className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider"
-          style={{ backgroundColor: accent + '15', color: accent }}
-        >
-          {v.group}
-        </span>
-        {v.published !== false
-          ? <Badge variant={ready ? 'green' : 'amber'}>{ready ? 'Live' : 'Live · incomplete'}</Badge>
-          : <Badge variant="zinc">Draft</Badge>}
-      </div>
-
-      <h3 className="mt-3 text-[16px] font-bold leading-tight tracking-tight text-ink line-clamp-2">
-        {v.focus || v.title}
-      </h3>
-      <div className="mt-1 text-[11.5px] text-zinc-500">{v.date}</div>
-      {!!v.scripture && (
-        <div className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-700">
-          <BookOpen className="h-3 w-3" /> {v.scripture}
-        </div>
-      )}
-
-      <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-        <Mini accent={accent}    label="Message"    value={hasMsg ? '✓' : '—'} />
-        <Mini accent="#4F46E5"   label="Discussion" value={discuss} />
-        <Mini accent="#1A56DB"   label="Prayer"     value={pp} />
-      </div>
-
-      <div className="mt-4 inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-700 group-hover:text-brand-800">
-        <Edit3 className="h-3.5 w-3.5" /> Edit vigil <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
-      </div>
-    </button>
-  );
-}
-
-function Mini({ accent, label, value }) {
-  return (
-    <div className="rounded-md bg-zinc-50 py-1.5">
-      <div className="text-[15px] font-bold tabular" style={{ color: accent }}>{value}</div>
-      <div className="text-[9.5px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
-    </div>
-  );
-}
-
-// ── Meta editor modal ──────────────────────────────────────────────────────
-function MetaModal({ initial, onClose, onSaved }) {
-  const [form, setForm] = useState({ ...SEED_META, ...initial });
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const setNum = (k) => (e) => setForm((f) => ({ ...f, [k]: Number(e.target.value) || 0 }));
-  return (
-    <Modal open onClose={onClose}
-      title="Edit book metadata"
-      sub="Theme banner shown on the mobile home screen and About page."
-      size="lg"
-      footer={
-        <>
-          <button onClick={onClose} className="btn-ghost">Cancel</button>
-          <button onClick={() => onSaved(form)} className="btn-primary">
-            <Sparkles className="h-3.5 w-3.5" /> Save changes
-          </button>
-        </>
-      }>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label className="label">Theme</label>
-          <input className="input" value={form.theme} onChange={set('theme')} />
-        </div>
-        <div>
-          <label className="label">Year</label>
-          <input type="number" className="input" value={form.year} onChange={setNum('year')} />
-        </div>
-        <div>
-          <label className="label">Window</label>
-          <input className="input" value={form.window} onChange={set('window')} placeholder="January 2 – 31, 2026" />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="label">Organisation</label>
-          <input className="input" value={form.organisation} onChange={set('organisation')} />
-        </div>
-        <div>
-          <label className="label">Pages</label>
-          <input type="number" className="input" value={form.pages} onChange={setNum('pages')} />
-        </div>
-      </div>
-    </Modal>
-  );
+  if (error) return <div className="card"><EmptyState tone="error" title="Couldn’t check the entries" description={error} action={<button type="button" className="btn-ghost btn-sm" onClick={load}>Try again</button>} /></div>;
+  if (!full) return <div className="card space-y-4 p-5" aria-busy="true"><p className="text-[13px] text-zinc-500">Reading every day and vigil…</p><SkeletonLines lines={4} /></div>;
+  return <AuditPanel days={full.days} vigils={full.vigils} onOpenDay={onOpenDay} onOpenVigil={onOpenVigil} />;
 }
 
 // ── Audit panel ─────────────────────────────────────────────────────────────
@@ -750,7 +267,7 @@ function AuditPanel({ days, vigils, onOpenDay, onOpenVigil }) {
   const incompleteVigils = vigils.filter((v) => Object.values(vigilChecks(v)).some((x) => !x)).length;
 
   return (
-    <div className="mt-6 space-y-6">
+    <div className="space-y-6">
       {/* Summary strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <SummaryTile label="Days incomplete"   value={incompleteDays}   total={days.length}   accent="text-amber-700" />
@@ -759,16 +276,8 @@ function AuditPanel({ days, vigils, onOpenDay, onOpenVigil }) {
         <SummaryTile label="Vigils complete"   value={vigils.length - incompleteVigils} total={vigils.length} accent="text-emerald-700" />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-zinc-500">Audit</div>
-          <div className="mt-0.5 text-sm font-semibold text-ink">
-            What's missing across the book
-          </div>
-          <div className="mt-0.5 text-xs text-zinc-500">
-            Click any row to open its editor. Green = present, zinc = missing.
-          </div>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[13px] text-zinc-500">Entries that still need something. Open one to fill it in.</p>
         <label className="inline-flex items-center gap-2 text-sm text-zinc-600">
           <input type="checkbox" checked={showComplete} onChange={(e) => setShowComplete(e.target.checked)} className="h-4 w-4 accent-brand-600" />
           Show complete entries too
@@ -777,25 +286,22 @@ function AuditPanel({ days, vigils, onOpenDay, onOpenVigil }) {
 
       {/* Days table */}
       <section className="card overflow-hidden p-0">
-        <header className="border-b border-zinc-100 bg-zinc-25 px-4 py-3 text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-600">
-          Daily entries · {dayRows.length} shown
+        <header className="border-b border-zinc-100 bg-zinc-25 px-4 py-3 text-[12px] font-medium text-zinc-600">
+          Days · {dayRows.length} shown
         </header>
         {dayRows.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-zinc-500">
-            🎉 Every day looks complete. Toggle <span className="font-semibold">Show complete entries too</span> to inspect them.
+            Every day has everything it needs.
           </div>
         ) : (
           <ul className="divide-y divide-zinc-100">
             {dayRows.map(({ d, checks, missing }) => (
               <li key={d.day}>
-                <button onClick={() => onOpenDay(d.day)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-25">
-                  <div className="flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-indigo-600 text-white">
-                    <span className="text-[8px] font-bold opacity-80">DAY</span>
-                    <span className="text-[13px] font-extrabold leading-none">{d.day}</span>
-                  </div>
+                <button onClick={() => onOpenDay(d.day)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-50">
+                  <span className="w-8 shrink-0 text-right font-mono text-[12px] text-zinc-500">{String(d.day).padStart(2, '0')}</span>
                   <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-bold text-ink truncate">
-                      {d.focus || <span className="text-zinc-400">— Untitled —</span>}
+                      {d.focus || <span className="text-zinc-400">No focus yet</span>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
                       {Object.entries(checks).map(([k, ok]) => (
@@ -818,18 +324,18 @@ function AuditPanel({ days, vigils, onOpenDay, onOpenVigil }) {
 
       {/* Vigils table */}
       <section className="card overflow-hidden p-0">
-        <header className="border-b border-zinc-100 bg-zinc-25 px-4 py-3 text-[11px] font-bold uppercase tracking-[0.18em] text-zinc-600">
+        <header className="border-b border-zinc-100 bg-zinc-25 px-4 py-3 text-[12px] font-medium text-zinc-600">
           Vigils · {vigilRows.length} shown
         </header>
         {vigilRows.length === 0 ? (
           <div className="px-4 py-10 text-center text-sm text-zinc-500">
-            🎉 Every vigil looks complete.
+            Every vigil has everything it needs.
           </div>
         ) : (
           <ul className="divide-y divide-zinc-100">
             {vigilRows.map(({ v, checks, missing }) => (
               <li key={v.id}>
-                <button onClick={() => onOpenVigil(v.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-25">
+                <button onClick={() => onOpenVigil(v.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-zinc-50">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: (GROUP_ACCENT[v.group] || '#6366F1') + '20' }}>
                     <Users className="h-4 w-4" style={{ color: GROUP_ACCENT[v.group] || '#6366F1' }} />
                   </div>
@@ -837,7 +343,7 @@ function AuditPanel({ days, vigils, onOpenDay, onOpenVigil }) {
                     <div className="text-[13px] font-bold text-ink truncate">
                       <span style={{ color: GROUP_ACCENT[v.group] || '#6366F1' }}>{v.group}</span>
                       {' · '}
-                      {v.focus || v.title || <span className="text-zinc-400">— Untitled —</span>}
+                      {v.focus || v.title || <span className="text-zinc-400">No focus yet</span>}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1">
                       {Object.entries(checks).map(([k, ok]) => (
@@ -861,13 +367,13 @@ function AuditPanel({ days, vigils, onOpenDay, onOpenVigil }) {
   );
 }
 
-function SummaryTile({ label, value, total, accent }) {
+function SummaryTile({ label, value, total }) {
   return (
-    <div className="rounded-xl bg-zinc-25 p-4 ring-1 ring-zinc-100">
-      <div className="text-[10.5px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
+    <div className="rounded-lg border border-zinc-200 bg-raised p-4">
+      <div className="text-[13px] text-zinc-500">{label}</div>
       <div className="mt-1 flex items-baseline gap-1">
-        <div className={`text-[22px] font-extrabold tabular ${accent}`}>{value}</div>
-        <div className="text-[11px] font-semibold text-zinc-500">/ {total}</div>
+        <div className="tabular text-2xl font-semibold text-ink">{value}</div>
+        <div className="text-[13px] text-zinc-500">of {total}</div>
       </div>
     </div>
   );
@@ -876,10 +382,10 @@ function SummaryTile({ label, value, total, accent }) {
 function FieldPill({ label, ok }) {
   return (
     <span className={
-      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ' +
+      'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium ' +
       (ok ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500')
     }>
-      {ok ? <CheckCircle2 className="h-2.5 w-2.5" /> : <Circle className="h-2.5 w-2.5" />}
+      {ok ? <CheckCircle2 className="h-3 w-3" aria-label="has" /> : <Circle className="h-3 w-3" aria-label="missing" />}
       {label}
     </span>
   );
@@ -928,8 +434,8 @@ function BulkModal({ days, vigils, meta, onClose, onApply }) {
   return (
     <Modal
       open onClose={onClose}
-      title="Import / Export"
-      sub="Paste a JSON snapshot to bulk-update days + vigils. Anything not in the snapshot is left untouched (no deletes)."
+      title="Import or export"
+      sub="The whole bulletin as JSON. Importing updates the days and vigils in it and leaves the rest alone. Nothing is deleted."
       size="lg"
       footer={
         <>
@@ -937,12 +443,12 @@ function BulkModal({ days, vigils, meta, onClose, onApply }) {
           <button onClick={downloadExport} className="btn-ghost"><Download className="h-3.5 w-3.5" /> Download</button>
           <div className="flex-1" />
           <button onClick={onClose}        className="btn-ghost">Cancel</button>
-          <button onClick={apply}          className="btn-primary"><Upload className="h-3.5 w-3.5" /> Apply import</button>
+          <button onClick={apply}          className="btn-primary"><Upload className="h-3.5 w-3.5" /> Import</button>
         </>
       }
     >
       <div className="space-y-3">
-        <div className="rounded-lg bg-zinc-50 p-3 text-[12.5px] text-zinc-600">
+        <div className="rounded-md border border-zinc-200 bg-surface p-3 text-[13px] text-zinc-600">
           <span className="font-semibold text-ink">Shape:</span>{' '}
           <code className="rounded bg-white px-1 py-0.5 ring-1 ring-zinc-200">{'{ "days": [...], "vigils": [...] }'}</code>{' '}
           — each day needs a numeric <code>day</code>; each vigil needs <code>group</code> + <code>entry_number</code>.
@@ -952,10 +458,11 @@ function BulkModal({ days, vigils, meta, onClose, onApply }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           spellCheck={false}
-          className="w-full min-h-[360px] rounded-lg bg-white p-3 font-mono text-[12px] text-ink ring-1 ring-zinc-200 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
+          aria-label="Bulletin JSON"
+          className="input min-h-[360px] font-mono text-[12px]"
         />
         {error && (
-          <div className="rounded-lg bg-rose-50 px-3 py-2 text-[12.5px] text-rose-700">{error}</div>
+          <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700">{error}</div>
         )}
       </div>
     </Modal>
