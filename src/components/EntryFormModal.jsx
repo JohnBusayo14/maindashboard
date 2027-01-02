@@ -103,68 +103,68 @@ export default function EntryFormModal({ book, initial, onClose, onSaved, req, t
       }>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div>
-          <label className="label">Entry number *</label>
-          <input type="number" className="input" value={form.entry_number} onChange={set('entry_number')}
+          <label htmlFor="entry-form-m-entry-number" className="label">Entry number *</label>
+          <input id="entry-form-m-entry-number" type="number" className="input" value={form.entry_number} onChange={set('entry_number')}
                  disabled={isEdit} placeholder="1" />
           {isEdit && <p className="mt-1 text-[11px] text-zinc-500">Number + type are the unique key.</p>}
         </div>
         <div>
-          <label className="label">Type *</label>
-          <select className="input" value={form.entry_type} onChange={set('entry_type')} disabled={isEdit}>
+          <label htmlFor="entry-form-m-type" className="label">Type *</label>
+          <select id="entry-form-m-type" className="input" value={form.entry_type} onChange={set('entry_type')} disabled={isEdit}>
             {ENTRY_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
         </div>
         <div>
-          <label className="label">Date</label>
-          <input type="date" className="input" value={form.entry_date} onChange={set('entry_date')} />
+          <label htmlFor="entry-form-m-date" className="label">Date</label>
+          <input id="entry-form-m-date" type="date" className="input" value={form.entry_date} onChange={set('entry_date')} />
         </div>
 
         <div className="sm:col-span-3">
-          <label className="label">Focus</label>
-          <input className="input" value={form.focus} onChange={set('focus')}
+          <label htmlFor="entry-form-m-focus" className="label">Focus</label>
+          <input id="entry-form-m-focus" className="input" value={form.focus} onChange={set('focus')}
                  placeholder="Thanksgiving for what God has done…" />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Scripture</label>
-          <input className="input" value={form.scripture_text} onChange={set('scripture_text')}
+          <label htmlFor="entry-form-m-scripture" className="label">Scripture</label>
+          <input id="entry-form-m-scripture" className="input" value={form.scripture_text} onChange={set('scripture_text')}
                  placeholder="Psalms 40:1-11, 136" />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Inspirational message</label>
-          <textarea className="input min-h-[120px]" value={form.inspirational_message}
+          <label htmlFor="entry-form-m-inspirational-message" className="label">Inspirational message</label>
+          <textarea id="entry-form-m-inspirational-message" className="input min-h-[120px]" value={form.inspirational_message}
                     onChange={set('inspirational_message')}
                     placeholder="Long-form prose. Paragraphs separated by blank lines." />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Prayer points (one per line)</label>
-          <textarea className="input min-h-[150px]" value={form.prayer_points_text}
+          <label htmlFor="entry-form-m-prayer-points-one-per-line" className="label">Prayer points (one per line)</label>
+          <textarea id="entry-form-m-prayer-points-one-per-line" className="input min-h-[150px]" value={form.prayer_points_text}
                     onChange={set('prayer_points_text')}
                     placeholder={'Father, we thank You for…\nLord, we ask that…\n…'} />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Special intercession</label>
-          <textarea className="input min-h-[60px]" value={form.special_intercession}
+          <label htmlFor="entry-form-m-special-intercession" className="label">Special intercession</label>
+          <textarea id="entry-form-m-special-intercession" className="input min-h-[60px]" value={form.special_intercession}
                     onChange={set('special_intercession')} />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Discussion questions (one per line — vigil entries)</label>
-          <textarea className="input min-h-[80px]" value={form.discussion_text}
+          <label htmlFor="entry-form-m-discussion-questions-one-per-l" className="label">Discussion questions (one per line — vigil entries)</label>
+          <textarea id="entry-form-m-discussion-questions-one-per-l" className="input min-h-[80px]" value={form.discussion_text}
                     onChange={set('discussion_text')} />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Declarations (one per line)</label>
-          <textarea className="input min-h-[80px]" value={form.declarations_text}
+          <label htmlFor="entry-form-m-declarations-one-per-line" className="label">Declarations (one per line)</label>
+          <textarea id="entry-form-m-declarations-one-per-line" className="input min-h-[80px]" value={form.declarations_text}
                     onChange={set('declarations_text')} />
         </div>
         <div className="sm:col-span-3">
-          <label className="label">Hymn (JSON — optional, advanced)</label>
-          <textarea className="input min-h-[100px] font-mono text-xs" value={form.hymn_json}
+          <label htmlFor="entry-form-m-hymn-json-optional-advanced" className="label">Hymn (JSON — optional, advanced)</label>
+          <textarea id="entry-form-m-hymn-json-optional-advanced" className="input min-h-[100px] font-mono text-xs" value={form.hymn_json}
                     onChange={set('hymn_json')}
                     placeholder='{"title":"…","verses":["…"],"chorus":"…"}' />
         </div>
         <div>
-          <label className="label">Sort order</label>
-          <input type="number" className="input" value={form.sort_order} onChange={set('sort_order')} />
+          <label htmlFor="entry-form-m-sort-order" className="label">Sort order</label>
+          <input id="entry-form-m-sort-order" type="number" className="input" value={form.sort_order} onChange={set('sort_order')} />
         </div>
 
         <div className="sm:col-span-3">

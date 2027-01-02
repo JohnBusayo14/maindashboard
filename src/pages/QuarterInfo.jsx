@@ -1,19 +1,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, Star, RefreshCcw, CalendarDays } from 'lucide-react';
+import { Plus, Pencil, Trash2, Star, CalendarDays } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
-import Modal from '../components/Modal.jsx';
-import Badge from '../components/Badge.jsx';
-import { LANGS } from '../constants.js';
+import Modal from '../components/ui/Sheet.jsx';
+import DataTable from '../components/ui/DataTable.jsx';
+import StatusBadge from '../components/ui/StatusBadge.jsx';
+import { Page } from '../components/ui/PageHeader.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import TranslationFields from '../components/TranslationFields.jsx';
+import { SundaySchoolHeader } from '../components/SundaySchool.jsx';
 
 export default function QuarterInfo() {
   const { api, key } = useAuth();
   const req   = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
 
   const [rows, setRows]       = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState('');
   const [editing, setEditing] = useState(null);
 
   const load = useCallback(async () => {
@@ -21,118 +27,76 @@ export default function QuarterInfo() {
     try {
       const data = await req('/api/admin/quarter-info');
       setRows(Array.isArray(data) ? data : []);
+      setError('');
     } catch (e) {
-      toast.error(e.message || 'Failed to load quarter info.');
+      setError(e.message || 'The quarters could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
+  }, [req]);
 
   useEffect(() => { load(); }, [load]);
 
-  const setCurrent = async (id) => {
+  const setCurrent = async (q) => {
     try {
-      await req(`/api/admin/quarter-info/${id}/set-current`, 'POST');
-      toast.success('Set as current quarter.');
+      await req(`/api/admin/quarter-info/${q.id}/set-current`, 'POST');
+      toast.success(`${q.quarter} is now the current quarter.`);
       load();
     } catch (e) {
-      toast.error(e.message || 'Failed to update.');
+      toast.error(e.message || 'The current quarter could not be changed.');
     }
   };
 
   const onDelete = async (q) => {
-    if (!confirm(`Delete "${q.theme_title}"? This cannot be undone.`)) return;
+    const ok = await confirm({ title: `Delete ${q.quarter} “${q.theme_title}”?`, message: 'The app stops showing this quarter’s theme and memory verse.',
+      confirmLabel: 'Delete quarter', irreversible: true });
+    if (!ok) return;
     try {
       await req(`/api/admin/quarter-info/${q.id}`, 'DELETE');
-      toast.success('Quarter deleted.');
+      toast.success(`${q.quarter} deleted.`);
       load();
     } catch (e) {
-      toast.error(e.message || 'Delete failed.');
+      toast.error(e.message || 'The quarter could not be deleted.');
     }
   };
 
-  return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Content</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Quarter info</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            The current quarter's theme, period, and memory verse show in the home banner.
-          </p>
+  const columns = [
+    { id: 'q', header: 'Quarter', hideable: false, sortValue: (q) => `${q.year}-${q.quarter}`,
+      cell: (q) => (
+        <div className="flex flex-col items-start gap-1">
+          <span className="whitespace-nowrap font-medium text-ink">{q.quarter}{String(q.quarter).includes(String(q.year)) ? '' : ` ${q.year}`}</span>
+          {q.is_current && <StatusBadge tone="info">Current</StatusBadge>}
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={load} className="btn-ghost" disabled={loading}>
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button onClick={() => setEditing({})} className="btn-primary">
-            <Plus className="h-4 w-4" /> New quarter
-          </button>
+      ) },
+    { id: 'theme', header: 'Theme', hideable: false, sortValue: (q) => q.theme_title,
+      cell: (q) => (
+        <div className="min-w-0">
+          <div className="font-medium text-ink">{q.theme_title}</div>
+          {q.theme_sub && <div className="mt-0.5 line-clamp-1 text-[12px] text-zinc-500">{q.theme_sub}</div>}
         </div>
-      </div>
+      ) },
+    { id: 'book', header: 'Book', hideBelow: 'md', sortValue: (q) => q.book_full || q.book || '', cell: (q) => q.book_full || q.book || '—' },
+    { id: 'lessons', header: 'Lessons', align: 'right', hideBelow: 'lg', sortValue: (q) => q.lesson_count ?? 0, cell: (q) => q.lesson_count ?? '—' },
+    { id: 'period', header: 'Period', hideBelow: 'lg', cell: (q) => <span className="text-zinc-500">{q.period || '—'}</span> },
+  ];
 
-      {loading ? (
-        <div className="card p-6"><Skeleton lines={5} /></div>
-      ) : rows.length === 0 ? (
-        <div className="card py-16 text-center">
-          <CalendarDays className="mx-auto h-8 w-8 text-zinc-300" />
-          <div className="mt-3 text-sm font-semibold text-zinc-700">No quarters yet</div>
-          <button onClick={() => setEditing({})} className="btn-primary mt-4">
-            <Plus className="h-4 w-4" /> Add the first quarter
-          </button>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {rows.map((q) => (
-            <div key={q.id} className={`card p-5 ${q.is_current ? 'ring-2 ring-brand-600' : ''}`}>
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Badge variant="zinc">{q.quarter} · {q.year}</Badge>
-                  {q.is_current && <Badge variant="blue"><Star className="h-3 w-3" /> Current</Badge>}
-                </div>
-                <div className="flex items-center gap-1">
-                  {!q.is_current && (
-                    <button
-                      onClick={() => setCurrent(q.id)}
-                      className="rounded-md p-1.5 text-zinc-500 hover:bg-brand-50 hover:text-brand-600"
-                      title="Set as current"
-                    >
-                      <Star className="h-4 w-4" />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setEditing(q)}
-                    className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-ink"
-                    title="Edit"
-                  >
-                    <Pencil className="h-4 w-4" />
-                  </button>
-                  <button
-                    onClick={() => onDelete(q)}
-                    className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600"
-                    title="Delete"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <h3 className="text-lg font-bold tracking-tight text-ink">{q.theme_title}</h3>
-              {q.theme_sub && <p className="mt-1 text-sm text-zinc-600">{q.theme_sub}</p>}
-              <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-zinc-500">
-                <div><span className="font-semibold text-zinc-700">Book:</span> {q.book_full || q.book || '—'}</div>
-                <div><span className="font-semibold text-zinc-700">Lessons:</span> {q.lesson_count ?? '—'}</div>
-                <div className="col-span-2"><span className="font-semibold text-zinc-700">Period:</span> {q.period || '—'}</div>
-                {q.memory_verse && (
-                  <div className="col-span-2">
-                    <span className="font-semibold text-zinc-700">Memory verse:</span> "{q.memory_verse}"
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+  return (
+    <Page>
+      <SundaySchoolHeader title="Quarters"
+        description="The current quarter’s theme, period and memory verse show on the app’s Sunday School home."
+        actions={<button type="button" onClick={() => setEditing({})} className="btn-primary"><Plus className="h-4 w-4" /> New quarter</button>} />
+
+      <DataTable label="Quarters" columns={columns} rows={rows} loading={loading} error={error} onRetry={load}
+        searchText={(q) => `${q.quarter} ${q.year} ${q.theme_title} ${q.book_full || ''}`} searchPlaceholder="Search quarters" storageKey="quarters"
+        initialSort={{ id: 'q', dir: 'desc' }}
+        onRowClick={setEditing}
+        rowActions={(q) => [
+          { label: 'Edit', icon: Pencil, onSelect: () => setEditing(q) },
+          ...(q.is_current ? [] : [{ label: 'Make current', icon: Star, onSelect: () => setCurrent(q) }]),
+          { label: 'Delete', icon: Trash2, danger: true, onSelect: () => onDelete(q) },
+        ]}
+        empty={{ icon: CalendarDays, title: 'No quarters yet', description: 'Add this quarter’s theme so the app can show it.',
+          action: <button type="button" onClick={() => setEditing({})} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New quarter</button> }} />
 
       {editing && (
         <QuarterModal
@@ -143,7 +107,7 @@ export default function QuarterInfo() {
           toast={toast}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -163,16 +127,13 @@ function QuarterModal({ initial, onClose, onSaved, req, toast }) {
     translations: initial.translations || {},
   });
   const [saving, setSaving] = useState(false);
-  const [tab, setTab]       = useState('en');
 
   const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const setTrans = (lang, k, v) =>
-    setForm((f) => ({ ...f, translations: { ...f.translations, [lang]: { ...(f.translations[lang] || {}), [k]: v } } }));
 
   const submit = async (e) => {
     e.preventDefault();
     if (!form.quarter || !form.theme_title.trim()) {
-      return toast.error('Quarter and theme title are required.');
+      return toast.error('Choose the quarter and give it a theme.');
     }
     setSaving(true);
     try {
@@ -180,29 +141,28 @@ function QuarterModal({ initial, onClose, onSaved, req, toast }) {
                      lesson_count: parseInt(form.lesson_count, 10) || 13 };
       if (isEdit) await req(`/api/admin/quarter-info/${initial.id}`, 'PUT', body);
       else        await req('/api/admin/quarter-info', 'POST', body);
-      toast.success(isEdit ? 'Quarter updated.' : 'Quarter created.');
+      toast.success(isEdit ? 'Quarter saved.' : 'Quarter created.');
       onSaved();
     } catch (err) {
-      toast.error(err.message || 'Save failed.');
+      toast.error(err.message || 'The quarter could not be saved.');
     } finally {
       setSaving(false);
     }
   };
 
-  const tr = form.translations[tab] || {};
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={isEdit ? 'Edit quarter' : 'New quarter'}
-      sub="English values are required. Other languages fall back to English when blank."
+      title={isEdit ? `${initial.quarter} ${initial.year}` : 'New quarter'}
+      sub={isEdit ? initial.theme_title : 'Its theme, period and memory verse, in English and other languages.'}
       size="lg"
       footer={
         <>
           <button onClick={onClose} className="btn-ghost">Cancel</button>
           <button onClick={submit} disabled={saving} className="btn-primary">
-            {saving ? 'Saving…' : isEdit ? 'Update' : 'Create'}
+            {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create quarter'}
           </button>
         </>
       }
@@ -210,109 +170,72 @@ function QuarterModal({ initial, onClose, onSaved, req, toast }) {
       <form onSubmit={submit}>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div>
-            <label className="label">Quarter</label>
-            <select className="input" value={form.quarter} onChange={(e) => setField('quarter', e.target.value)}>
+            <label htmlFor="quarter-info-quarter" className="label">Quarter</label>
+            <select id="quarter-info-quarter" className="input" value={form.quarter} onChange={(e) => setField('quarter', e.target.value)}>
               {['Q1', 'Q2', 'Q3', 'Q4'].map((q) => <option key={q}>{q}</option>)}
             </select>
           </div>
           <div>
-            <label className="label">Year</label>
-            <input type="number" className="input tabular" value={form.year} onChange={(e) => setField('year', e.target.value)} />
+            <label htmlFor="quarter-info-year" className="label">Year</label>
+            <input id="quarter-info-year" type="number" className="input tabular" value={form.year} onChange={(e) => setField('year', e.target.value)} />
           </div>
           <div>
-            <label className="label">Lesson count</label>
-            <input type="number" className="input tabular" value={form.lesson_count} onChange={(e) => setField('lesson_count', e.target.value)} />
+            <label htmlFor="quarter-info-lessons" className="label">Lessons</label>
+            <input id="quarter-info-lessons" type="number" className="input tabular" value={form.lesson_count} onChange={(e) => setField('lesson_count', e.target.value)} />
           </div>
 
           <div className="sm:col-span-3">
-            <label className="label">Period</label>
-            <input className="input" value={form.period} onChange={(e) => setField('period', e.target.value)} placeholder="January – March 2026" />
+            <label htmlFor="quarter-info-period" className="label">Period</label>
+            <input id="quarter-info-period" className="input" value={form.period} onChange={(e) => setField('period', e.target.value)} placeholder="January – March 2026" />
           </div>
 
           <div>
-            <label className="label">Book code</label>
-            <input className="input" value={form.book} onChange={(e) => setField('book', e.target.value)} placeholder="Phlm" />
+            <label htmlFor="quarter-info-book-short" className="label">Book (short)</label>
+            <input id="quarter-info-book-short" className="input" value={form.book} onChange={(e) => setField('book', e.target.value)} placeholder="Phlm" />
           </div>
           <div className="sm:col-span-2">
-            <label className="label">Book full name</label>
-            <input className="input" value={form.book_full} onChange={(e) => setField('book_full', e.target.value)} placeholder="Philemon" />
+            <label htmlFor="quarter-info-book-full-name" className="label">Book (full name)</label>
+            <input id="quarter-info-book-full-name" className="input" value={form.book_full} onChange={(e) => setField('book_full', e.target.value)} placeholder="Philemon" />
           </div>
         </div>
 
-        {/* Translation tabs */}
-        <div className="mt-5 border-t border-zinc-100 pt-4">
-          <div className="mb-3 flex flex-wrap gap-1 rounded-lg bg-zinc-50 p-1">
-            {LANGS.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                onClick={() => setTab(l.code)}
-                className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                  tab === l.code ? 'bg-white text-ink shadow-sm' : 'text-zinc-500 hover:text-ink'
-                }`}
-              >
-                {l.label}
-              </button>
-            ))}
+        <div className="mt-4 grid grid-cols-1 gap-4">
+          <div>
+            <label htmlFor="quarter-info-theme" className="label">Theme</label>
+            <input id="quarter-info-theme" className="input" value={form.theme_title} onChange={(e) => setField('theme_title', e.target.value)} placeholder="Kingdom living" />
           </div>
-
-          {tab === 'en' ? (
-            <div className="grid grid-cols-1 gap-3">
-              <div>
-                <label className="label">Theme title (EN)</label>
-                <input className="input" value={form.theme_title} onChange={(e) => setField('theme_title', e.target.value)} />
-              </div>
-              <div>
-                <label className="label">Theme subtitle (EN)</label>
-                <input className="input" value={form.theme_sub} onChange={(e) => setField('theme_sub', e.target.value)} />
-              </div>
-              <div>
-                <label className="label">Memory verse (EN)</label>
-                <textarea className="input min-h-[70px]" value={form.memory_verse} onChange={(e) => setField('memory_verse', e.target.value)} />
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3">
-              <div>
-                <label className="label">Theme title ({tab.toUpperCase()})</label>
-                <input className="input" value={tr.theme_title || ''} onChange={(e) => setTrans(tab, 'theme_title', e.target.value)} />
-              </div>
-              <div>
-                <label className="label">Theme subtitle ({tab.toUpperCase()})</label>
-                <input className="input" value={tr.theme_sub || ''} onChange={(e) => setTrans(tab, 'theme_sub', e.target.value)} />
-              </div>
-              <div>
-                <label className="label">Period ({tab.toUpperCase()})</label>
-                <input className="input" value={tr.period || ''} onChange={(e) => setTrans(tab, 'period', e.target.value)} />
-              </div>
-              <div>
-                <label className="label">Memory verse ({tab.toUpperCase()})</label>
-                <textarea className="input min-h-[70px]" value={tr.memory_verse || ''} onChange={(e) => setTrans(tab, 'memory_verse', e.target.value)} />
-              </div>
-            </div>
-          )}
+          <div>
+            <label htmlFor="quarter-info-theme-subtitle" className="label">Theme subtitle</label>
+            <input id="quarter-info-theme-subtitle" className="input" value={form.theme_sub} onChange={(e) => setField('theme_sub', e.target.value)} placeholder="Lessons from Matthew" />
+          </div>
+          <div>
+            <label htmlFor="quarter-info-memory-verse" className="label">Memory verse</label>
+            <textarea id="quarter-info-memory-verse" className="input min-h-[70px]" value={form.memory_verse} onChange={(e) => setField('memory_verse', e.target.value)} />
+          </div>
         </div>
 
-        <label className="mt-5 flex items-center gap-2 rounded-lg bg-brand-50 px-3 py-2 ring-1 ring-brand-100">
-          <input
-            type="checkbox"
-            checked={form.is_current}
-            onChange={(e) => setField('is_current', e.target.checked)}
-            className="h-4 w-4 rounded border-zinc-300 text-brand-600 focus:ring-brand-600"
-          />
-          <span className="text-sm font-semibold text-brand-800">Set as the current quarter</span>
-        </label>
+        <div className="mt-5">
+          <TranslationFields
+            fields={[
+              { key: 'theme_title', label: 'Theme', type: 'text' },
+              { key: 'theme_sub', label: 'Theme subtitle', type: 'text' },
+              { key: 'period', label: 'Period', type: 'text' },
+              { key: 'memory_verse', label: 'Memory verse', type: 'textarea', minH: 70 },
+            ]}
+            english={form}
+            value={form.translations}
+            onChange={(next) => setField('translations', next)} />
+        </div>
+
+        <div className="mt-5 flex items-start gap-3 rounded-md border border-zinc-200 px-4 py-3">
+          <input id="q-current" type="checkbox" checked={form.is_current} onChange={(e) => setField('is_current', e.target.checked)}
+            className="mt-0.5 h-4 w-4 rounded border-zinc-300 accent-brand-600" />
+          <label htmlFor="q-current" className="text-sm">
+            <span className="font-medium text-ink">This is the current quarter</span>
+            <span className="mt-0.5 block text-[13px] text-zinc-500">The app shows the current quarter on the Sunday School home.</span>
+          </label>
+        </div>
       </form>
     </Modal>
-  );
-}
-
-function Skeleton({ lines = 4 }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-3 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
-    </div>
   );
 }

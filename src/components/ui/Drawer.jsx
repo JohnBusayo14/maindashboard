@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useFocusTrap, useScrollLock } from './focus.js';
 
-const WIDTHS = { md: 'sm:max-w-md', lg: 'sm:max-w-xl', xl: 'sm:max-w-3xl' };
+const WIDTHS = { md: 'sm:max-w-md', lg: 'sm:max-w-xl', xl: 'sm:max-w-3xl', '2xl': 'sm:max-w-5xl' };
 
 export default function Drawer({ open, onClose, title, sub, children, footer, width = 'lg', headerExtra }) {
   const ref = useRef(null);

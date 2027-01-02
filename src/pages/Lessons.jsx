@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, RefreshCcw, BookOpen, Search, ImagePlus, X } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Plus, Pencil, Trash2, BookOpen, ImagePlus, X, Zap } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
-import Modal from '../components/Modal.jsx';
-import Badge from '../components/Badge.jsx';
+import Modal from '../components/ui/Sheet.jsx';
+import DataTable from '../components/ui/DataTable.jsx';
+import { Page } from '../components/ui/PageHeader.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
 import HymnPicker from '../components/HymnPicker.jsx';
 import RichTextarea from '../components/RichTextarea.jsx';
-import { CATEGORIES, CAT_PILL, LANGS, TRANS_LANGS, dirOf } from '../constants.js';
+import { SundaySchoolHeader, ClassPicker, useClassChoice, classLabel } from '../components/SundaySchool.jsx';
+import { LANGS, TRANS_LANGS, dirOf } from '../constants.js';
 
 const safeArr = (v) => {
   if (Array.isArray(v)) return v;
@@ -36,235 +40,138 @@ export default function Lessons() {
   const { api, key } = useAuth();
   const req   = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
+  const [params, setParams] = useSearchParams();
 
-  const [activeCat, setActiveCat] = useState('adult');
-  const [units, setUnits]         = useState([]);
-  const [unitFilter, setUnitFilter] = useState('');
+  const [activeCat, setActiveCat] = useClassChoice(params.get('class') || undefined);
+  const [units, setUnits]         = useState(null);        // null while loading
+  const [unitFilter, setUnitFilter] = useState(params.get('unit') || '');
   const [rows, setRows]           = useState([]);
   const [loading, setLoading]     = useState(false);
-  const [q, setQ]                 = useState('');
+  const [error, setError]         = useState('');
   const [editing, setEditing]     = useState(null);
 
-  // Load units when category changes
+  // A link from Units or the palette (?class=…&unit=…) picks the class and unit.
+  useEffect(() => {
+    const c = params.get('class');
+    if (c && c !== activeCat) setActiveCat(c);
+    if (params.get('class') || params.get('unit')) setParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Units of the chosen class
   useEffect(() => {
     let cancelled = false;
+    setUnits(null);
     (async () => {
       try {
         const us = await req(`/api/units?category=${activeCat}`);
         if (cancelled) return;
-        setUnits(us);
-        // Reset unit filter if it no longer applies
-        if (unitFilter && !us.find((u) => u.id === unitFilter)) setUnitFilter('');
+        setUnits(Array.isArray(us) ? us : []);
+        setUnitFilter((f) => (f && !us.find((u) => u.id === f) ? '' : f));
       } catch (e) {
-        toast.error(e.message || 'Failed to load units.');
+        if (!cancelled) { setUnits([]); setError(e.message || 'The units could not be loaded.'); }
       }
     })();
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCat, req]);
 
   const load = useCallback(async () => {
+    if (units == null) return;
     setLoading(true);
     try {
       let lessons;
       if (unitFilter) {
         lessons = await req(`/api/units/${unitFilter}/lessons`);
       } else {
-        if (!units.length) { setRows([]); setLoading(false); return; }
-        const chunks = await Promise.all(
-          units.map((u) => req(`/api/units/${u.id}/lessons`).catch(() => [])),
-        );
+        const chunks = await Promise.all(units.map((u) => req(`/api/units/${u.id}/lessons`).catch(() => [])));
         lessons = chunks.flat();
       }
       setRows(Array.isArray(lessons) ? lessons : []);
+      setError('');
     } catch (e) {
-      toast.error(e.message || 'Failed to load lessons.');
+      setError(e.message || 'The lessons could not be loaded.');
       setRows([]);
     } finally {
       setLoading(false);
     }
-  }, [req, unitFilter, units, toast]);
+  }, [req, unitFilter, units]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter(
-      (l) =>
-        l.title?.toLowerCase().includes(term) ||
-        String(l.lesson_number || '').includes(term) ||
-        l.topic?.toLowerCase().includes(term),
-    );
-  }, [rows, q]);
-
   const onDelete = async (l) => {
-    if (!confirm(`Delete "${l.title}"? This also deletes its quiz questions.`)) return;
+    const ok = await confirm({
+      title: `Delete lesson ${l.lesson_number ?? ''} “${l.title}”?`.replace('  ', ' '),
+      message: 'Its quiz questions are deleted with it, in every language.',
+      confirmLabel: 'Delete lesson', irreversible: true,
+    });
+    if (!ok) return;
     try {
       await req(`/api/admin/lessons/${l.id}`, 'DELETE');
-      toast.success('Lesson deleted.');
+      toast.success(`${l.title} deleted.`);
       load();
     } catch (e) {
-      toast.error(e.message || 'Delete failed.');
+      toast.error(e.message || 'The lesson could not be deleted.');
     }
   };
 
+  const unitTitle = (id) => units?.find((u) => u.id === id)?.title || id;
+  const noUnits = units != null && units.length === 0;
+  const newLesson = () => setEditing({ unit_id: unitFilter || '' });
+
+  const columns = [
+    { id: 'n', header: '#', align: 'right', hideable: false, sortValue: (l) => l.lesson_number ?? 0, className: 'w-12',
+      cell: (l) => <span className="tabular text-zinc-500">{l.lesson_number ?? '—'}</span> },
+    { id: 'title', header: 'Lesson', hideable: false, sortValue: (l) => l.title,
+      cell: (l) => (
+        <div className="min-w-0">
+          <div className="font-medium text-ink">{l.title}</div>
+          {l.topic && <div className="mt-0.5 line-clamp-1 text-[12px] text-zinc-500">{l.topic}</div>}
+        </div>
+      ) },
+    { id: 'unit', header: 'Unit', hideBelow: 'md', sortValue: (l) => unitTitle(l.unit_id), cell: (l) => unitTitle(l.unit_id) },
+    { id: 'date', header: 'Date', hideBelow: 'lg', sortValue: (l) => l.lesson_date || '', cell: (l) => <span className="tabular whitespace-nowrap text-zinc-500">{l.lesson_date || '—'}</span> },
+    { id: 'made', header: 'Content', hideBelow: 'lg',
+      cell: (l) => {
+        const p = safeArr(l.lesson_part).length, d = safeArr(l.devotional_days).length, q = safeArr(l.questions).length;
+        return <span className="tabular whitespace-nowrap text-[12px] text-zinc-500">{p} part{p === 1 ? '' : 's'} · {d} day{d === 1 ? '' : 's'} · {q} question{q === 1 ? '' : 's'}</span>;
+      } },
+  ];
+
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Content</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Lessons</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            The full lesson editor — header info, parts, devotional days, questions, and four languages.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={load} className="btn-ghost" disabled={loading}>
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button
-            onClick={() => setEditing({ unit_id: unitFilter || '' })}
-            className="btn-primary"
-            disabled={!units.length}
-            title={!units.length ? 'Create a unit first' : undefined}
-          >
-            <Plus className="h-4 w-4" /> New lesson
-          </button>
-        </div>
-      </div>
+    <Page>
+      <SundaySchoolHeader title="Lessons"
+        description="Each lesson’s text, parts, devotional days and questions, in every language."
+        actions={<button type="button" onClick={newLesson} className="btn-primary" disabled={!units?.length}
+          title={noUnits ? 'Create a unit first' : undefined}><Plus className="h-4 w-4" /> New lesson</button>} />
 
-      {/* Filters */}
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1 rounded-lg ring-1 ring-zinc-200 bg-white p-0.5 text-sm">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => setActiveCat(c.id)}
-              className={`rounded-md px-3 py-1 font-semibold transition ${
-                activeCat === c.id ? 'bg-zinc-100 text-ink' : 'text-zinc-500 hover:text-ink'
-              }`}
-            >
-              <span className="inline-block h-1.5 w-1.5 rounded-full mr-1.5" style={{ backgroundColor: c.color }} />
-              {c.label}
-            </button>
-          ))}
-        </div>
-        <select
-          value={unitFilter}
-          onChange={(e) => setUnitFilter(e.target.value)}
-          className="ml-2 rounded-lg ring-1 ring-zinc-200 bg-white px-3 py-2 text-sm font-medium text-ink"
-        >
-          <option value="">All units in category</option>
-          {units.map((u) => (
-            <option key={u.id} value={u.id}>{u.title}</option>
-          ))}
-        </select>
-        <div className="relative ml-2 max-w-sm flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search title, topic, number…"
-            className="w-full rounded-lg ring-1 ring-zinc-200 bg-white pl-8 pr-3 py-2 text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
-          />
-        </div>
-        <span className="text-xs text-zinc-500 tabular">{filtered.length} of {rows.length}</span>
-      </div>
-
-      <div className="card overflow-hidden">
-        {loading ? (
-          <div className="p-6"><Skeleton lines={6} /></div>
-        ) : !units.length ? (
-          <div className="py-16 text-center">
-            <BookOpen className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">
-              No units in this category yet — create a unit before adding lessons.
-            </div>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="py-16 text-center">
-            <BookOpen className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">
-              {rows.length === 0 ? 'No lessons yet' : 'No lessons match'}
-            </div>
-            {rows.length === 0 && (
-              <button
-                onClick={() => setEditing({ unit_id: unitFilter || '' })}
-                className="btn-primary mt-4"
-              >
-                <Plus className="h-4 w-4" /> Add the first lesson
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-25">
-                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="px-5 py-2.5 w-12">#</th>
-                  <th className="px-5 py-2.5">Title</th>
-                  <th className="px-5 py-2.5">Unit</th>
-                  <th className="px-5 py-2.5">Date</th>
-                  <th className="px-5 py-2.5 text-center">Parts</th>
-                  <th className="px-5 py-2.5 text-center">Days</th>
-                  <th className="px-5 py-2.5 text-center">Qs</th>
-                  <th className="px-5 py-2.5 w-24"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filtered.map((l) => {
-                  const unit = units.find((u) => u.id === l.unit_id);
-                  return (
-                    <tr key={l.id} className="hover:bg-zinc-25">
-                      <td className="px-5 py-2.5 font-bold tabular text-zinc-500">{l.lesson_number ?? '—'}</td>
-                      <td className="px-5 py-2.5">
-                        <div className="font-semibold text-ink">{l.title}</div>
-                        {l.topic && <div className="mt-0.5 text-[11px] text-zinc-500 line-clamp-1">{l.topic}</div>}
-                      </td>
-                      <td className="px-5 py-2.5 text-zinc-700">{unit?.title || l.unit_id}</td>
-                      <td className="px-5 py-2.5 text-zinc-500 tabular">{l.lesson_date || '—'}</td>
-                      <td className="px-5 py-2.5 text-center">
-                        <Badge variant="violet">{safeArr(l.lesson_part).length}</Badge>
-                      </td>
-                      <td className="px-5 py-2.5 text-center">
-                        <Badge variant="teal">{safeArr(l.devotional_days).length}</Badge>
-                      </td>
-                      <td className="px-5 py-2.5 text-center">
-                        <Badge variant="amber">{safeArr(l.questions).length}</Badge>
-                      </td>
-                      <td className="px-5 py-2.5">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            onClick={() => setEditing(l)}
-                            className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-ink"
-                            title="Edit"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => onDelete(l)}
-                            className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600"
-                            title="Delete"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <DataTable label={`${classLabel(activeCat)} lessons`} columns={columns} rows={rows} loading={loading || units == null} error={error} onRetry={load}
+        searchText={(l) => `${l.lesson_number ?? ''} ${l.title} ${l.topic || ''}`} searchPlaceholder="Search lessons" storageKey="lessons"
+        initialSort={{ id: 'n', dir: 'asc' }}
+        filters={<>
+          <ClassPicker value={activeCat} onChange={setActiveCat} />
+          <select value={unitFilter} onChange={(e) => setUnitFilter(e.target.value)} aria-label="Unit"
+            className="input h-8 w-auto max-w-[220px] py-0 text-[13px]" disabled={!units?.length}>
+            <option value="">All units</option>
+            {(units || []).map((u) => <option key={u.id} value={u.id}>{u.title}</option>)}
+          </select>
+        </>}
+        onRowClick={setEditing}
+        rowActions={(l) => [
+          { label: 'Edit', icon: Pencil, onSelect: () => setEditing(l) },
+          { label: 'Quiz questions', icon: Zap, to: `/sunday-school/quizzes?class=${activeCat}&lesson=${l.id}` },
+          { label: 'Delete', icon: Trash2, danger: true, onSelect: () => onDelete(l) },
+        ]}
+        empty={noUnits
+          ? { icon: BookOpen, title: `No ${classLabel(activeCat).toLowerCase()} units yet`, description: 'Lessons live inside a unit. Create a unit first.',
+              action: <Link to="/sunday-school/units" className="btn-primary btn-sm">Go to Units</Link> }
+          : { icon: BookOpen, title: 'No lessons yet', description: unitFilter ? 'This unit has no lessons yet.' : 'Add the first lesson for this age group.',
+              action: <button type="button" onClick={newLesson} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New lesson</button> }} />
 
       {editing && (
         <LessonModal
           initial={editing}
-          units={units}
+          units={units || []}
           activeCat={activeCat}
           onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); load(); }}
@@ -272,7 +179,7 @@ export default function Lessons() {
           toast={toast}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -350,8 +257,8 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!unitId)        return toast.error('Pick a unit.');
-    if (!title.trim())  return toast.error('Title is required.');
+    if (!unitId)        return toast.error('Choose the unit this lesson belongs to.');
+    if (!title.trim())  return toast.error('Give the lesson a title.');
 
     setSaving(true);
     try {
@@ -370,7 +277,7 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
       };
       if (isEdit) await req(`/api/admin/lessons/${initial.id}`, 'PUT', body);
       else        await req('/api/admin/lessons', 'POST', body);
-      toast.success(isEdit ? 'Lesson updated.' : 'Lesson created.');
+      toast.success(isEdit ? 'Lesson saved.' : 'Lesson created.');
       onSaved();
     } catch (err) {
       toast.error(err.message || 'Save failed.');
@@ -390,39 +297,39 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
     <Modal
       open
       onClose={onClose}
-      title={isEdit ? `Edit lesson #${initial.lesson_number ?? '?'}` : 'New lesson'}
-      sub="Header info on top, then four language tabs for the actual lesson content."
+      title={isEdit ? initial.title || 'Lesson' : 'New lesson'}
+      sub={isEdit ? `Lesson ${initial.lesson_number ?? ''} · ${classLabel(activeCat)}` : `In the ${classLabel(activeCat).toLowerCase()} class`}
       size="2xl"
       footer={
         <>
           <button onClick={onClose} className="btn-ghost">Cancel</button>
           <button onClick={submit} disabled={saving} className="btn-primary">
-            {saving ? 'Saving…' : isEdit ? 'Update' : 'Create'}
+            {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create lesson'}
           </button>
         </>
       }
     >
       <form onSubmit={submit}>
         {/* ─── Header fields ──────────────────────────────────────────────── */}
-        <div className="rounded-lg bg-zinc-25 p-4">
-          <h4 className="mb-3 text-[11px] font-bold uppercase tracking-wider text-zinc-500">Header</h4>
+        <div className="rounded-lg border border-zinc-200 bg-surface p-4">
+          <h3 className="mb-3 text-[13px] font-medium text-zinc-700">About this lesson</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-6">
             <div className="sm:col-span-3">
-              <label className="label">Unit</label>
-              <select
+              <label htmlFor="lessons-unit" className="label">Unit</label>
+              <select id="lessons-unit"
                 className="input"
                 value={unitId}
                 onChange={(e) => setUnitId(e.target.value)}
               >
-                <option value="">— Select unit —</option>
+                <option value="">Choose a unit</option>
                 {units.map((u) => (
                   <option key={u.id} value={u.id}>{u.title}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="label">Lesson #</label>
-              <input
+              <label htmlFor="lessons-lesson-number" className="label">Lesson number</label>
+              <input id="lessons-lesson-number"
                 type="number"
                 className="input tabular"
                 value={lessonNumber}
@@ -430,8 +337,8 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
               />
             </div>
             <div>
-              <label className="label">Sort</label>
-              <input
+              <label htmlFor="lessons-order" className="label">Order</label>
+              <input id="lessons-order"
                 type="number"
                 className="input tabular"
                 value={sortOrder}
@@ -439,8 +346,8 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
               />
             </div>
             <div>
-              <label className="label">Date</label>
-              <input
+              <label htmlFor="lessons-date" className="label">Date</label>
+              <input id="lessons-date"
                 className="input"
                 value={lessonDate}
                 onChange={(e) => setLessonDate(e.target.value)}
@@ -449,16 +356,16 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
             </div>
 
             <div className="sm:col-span-6">
-              <label className="label">Title (EN)</label>
-              <RichTextarea single value={title} onChange={setTitle} />
+              <label htmlFor="lesson-rt-1" className="label">Title</label>
+              <RichTextarea id="lesson-rt-1" single value={title} onChange={setTitle} />
             </div>
             <div className="sm:col-span-6">
-              <label className="label">Topic / subtitle (EN)</label>
-              <RichTextarea single value={topic} onChange={setTopic} />
+              <label htmlFor="lesson-rt-2" className="label">Topic</label>
+              <RichTextarea id="lesson-rt-2" single value={topic} onChange={setTopic} />
             </div>
             <div className="sm:col-span-3">
-              <label className="label">Quarter theme</label>
-              <input className="input" value={quarterTheme} onChange={(e) => setQuarterTheme(e.target.value)} placeholder="Optional" />
+              <label htmlFor="lessons-quarter-theme" className="label">Quarter theme</label>
+              <input id="lessons-quarter-theme" className="input" value={quarterTheme} onChange={(e) => setQuarterTheme(e.target.value)} placeholder="Optional" />
             </div>
             <div className="sm:col-span-3">
               <label className="label">Suggested hymns</label>
@@ -474,12 +381,12 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
               />
             </div>
             <div className="sm:col-span-3">
-              <label className="label">Devotional reading</label>
-              <input className="input" value={devReading} onChange={(e) => setDevReading(e.target.value)} placeholder="Philemon 1:1–25" />
+              <label htmlFor="lessons-devotional-reading" className="label">Devotional reading</label>
+              <input id="lessons-devotional-reading" className="input" value={devReading} onChange={(e) => setDevReading(e.target.value)} placeholder="Philemon 1:1–25" />
             </div>
             <div className="sm:col-span-3">
-              <label className="label">Memory verse passage</label>
-              <input className="input" value={memoryPassage} onChange={(e) => setMemoryPassage(e.target.value)} placeholder="Phlm 1:7" />
+              <label htmlFor="lessons-memory-verse-passage" className="label">Memory verse passage</label>
+              <input id="lessons-memory-verse-passage" className="input" value={memoryPassage} onChange={(e) => setMemoryPassage(e.target.value)} placeholder="Phlm 1:7" />
             </div>
           </div>
         </div>
@@ -487,19 +394,19 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
         {/* ─── Language tabs ──────────────────────────────────────────────── */}
         <div className="mt-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-50 p-1">
+            <div className="flex flex-wrap gap-0.5 rounded-md border border-zinc-200 bg-surface p-0.5" role="group" aria-label="Language">
               {LANGS.map((l) => (
                 <button
                   key={l.code}
                   type="button"
                   onClick={() => setTab(l.code)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
-                    tab === l.code ? 'bg-white text-ink shadow-sm' : 'text-zinc-500 hover:text-ink'
+                  aria-pressed={tab === l.code}
+                  className={`inline-flex h-7 items-center gap-1.5 rounded px-2.5 text-[13px] font-medium transition-colors ${
+                    tab === l.code ? 'bg-raised text-ink shadow-[0_0_0_1px_rgb(var(--line))]' : 'text-zinc-500 hover:text-ink'
                   }`}
                 >
-                  <span className="text-sm">{l.flag}</span>
                   {l.label}
-                  {isFilled(l.code) && <span className="ml-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />}
+                  {isFilled(l.code) && <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-label="has content" />}
                 </button>
               ))}
             </div>
@@ -507,8 +414,8 @@ function LessonModal({ initial, units, activeCat, onClose, onSaved, req, toast }
           </div>
 
           {tab !== 'en' && (
-            <div className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] font-medium text-amber-800 ring-1 ring-amber-100">
-              {LANGS.find((l) => l.code === tab)?.label} translation — blank fields fall back to English in the app.
+            <div className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[13px] text-amber-800">
+              The {LANGS.find((l) => l.code === tab)?.label} lesson. An empty field shows the English text in the app.
             </div>
           )}
 
@@ -536,24 +443,24 @@ function LangPanel({ lang, content, onChange, mutateArr }) {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <label className="label">Memory verse ({upper})</label>
-        <RichTextarea
+        <label htmlFor={`lesson-rt-3-${lang ?? 'en'}`} className="label">Memory verse</label>
+        <RichTextarea id={`lesson-rt-3-${lang ?? 'en'}`}
           className="min-h-[100px]"
           value={content.memory_verse}
           onChange={set('memory_verse')}
         />
       </div>
       <div>
-        <label className="label">Lesson background ({upper})</label>
-        <RichTextarea
+        <label htmlFor={`lesson-rt-4-${lang ?? 'en'}`} className="label">Lesson background</label>
+        <RichTextarea id={`lesson-rt-4-${lang ?? 'en'}`}
           className="min-h-[240px]"
           value={content.background}
           onChange={set('background')}
         />
       </div>
       <div>
-        <label className="label">Conclusion ({upper})</label>
-        <RichTextarea
+        <label htmlFor={`lesson-rt-5-${lang ?? 'en'}`} className="label">Conclusion</label>
+        <RichTextarea id={`lesson-rt-5-${lang ?? 'en'}`}
           className="min-h-[180px]"
           value={content.conclusion}
           onChange={set('conclusion')}
@@ -601,7 +508,7 @@ function PartsEditor({ items, upper, onChange }) {
           {items.map((p, i) => (
             <div key={i} className="rounded-lg bg-zinc-25 p-3 ring-1 ring-zinc-100">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-[12px] font-medium text-zinc-500">
                   Part {i + 1}
                 </span>
                 <button type="button" onClick={() => rem(i)} className="rounded p-1 text-zinc-500 hover:bg-red-50 hover:text-red-600">
@@ -660,7 +567,7 @@ function PartImageField({ value, onChange }) {
   return (
     <div className="rounded-md bg-white p-2.5 ring-1 ring-zinc-200">
       <div className="mb-1.5 flex items-center justify-between">
-        <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+        <span className="text-[12px] font-medium text-zinc-500">
           Header image (optional)
         </span>
         {hasImage && (
@@ -724,7 +631,7 @@ function DaysEditor({ items, upper, onChange }) {
           {items.map((d, i) => (
             <div key={i} className="rounded-lg bg-zinc-25 p-3 ring-1 ring-zinc-100">
               <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+                <span className="text-[12px] font-medium text-zinc-500">
                   {DAY_LABELS[i] || `Day ${i + 1}`}
                 </span>
                 <button type="button" onClick={() => rem(i)} className="rounded p-1 text-zinc-500 hover:bg-red-50 hover:text-red-600">
@@ -847,16 +754,6 @@ function QuestionsEditor({ items, upper, onChange }) {
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function Skeleton({ lines = 4 }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-3 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
     </div>
   );
 }
