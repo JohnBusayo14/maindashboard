@@ -217,7 +217,7 @@ function RowMenu({ items }) {
     <Menu label="Row actions" width="w-48" trigger={(p) => (
       <button {...p} className="btn-icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></button>
     )}>
-      {list.map((it) => <MenuItem key={it.label} icon={it.icon} onSelect={it.onSelect} to={it.to} danger={it.danger} disabled={it.disabled}>{it.label}</MenuItem>)}
+      {list.map((it) => <MenuItem key={it.label} icon={it.icon} onSelect={it.onSelect} to={it.to} danger={it.danger} disabled={it.disabled} hint={it.hint}>{it.label}</MenuItem>)}
     </Menu>
   );
 }
