@@ -1,27 +1,35 @@
 // pages/archive/ArchiveChapters.jsx
 // ─────────────────────────────────────────────────────────────────────────────
-// GOFAMINT Archive › Books › one book's chapters. Write, edit, reorder (drag a
-// row, or the arrows) and delete chapters. A chapter is a title, an optional
-// key verse, the text (same formatting toolbar as lessons: bold, italic,
-// underline, bullets) and optional discussion questions, with Yoruba / Igbo /
-// Hausa versions. API: /api/admin/archive/books/:id/chapters.
+// GOFAMINT Archive › Books › one book: its chapters, in order. Write, edit,
+// reorder (drag a row, or the arrows) and delete chapters. A chapter is a
+// title, an optional key verse, the text (same formatting toolbar as lessons:
+// bold, italic, underline, bullets) and optional discussion questions, with
+// versions in other languages. API: /api/admin/archive/books/:id/chapters.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Plus, Pencil, Trash2, GripVertical, ChevronUp, ChevronDown, FileText, Eye, EyeOff,
+  Plus, Pencil, Trash2, GripVertical, ChevronUp, ChevronDown, FileText, Eye, EyeOff, MoreHorizontal,
 } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
-import Modal from '../../components/Modal.jsx';
-import Badge from '../../components/Badge.jsx';
+import Sheet from '../../components/ui/Sheet.jsx';
+import PageHeader, { Page } from '../../components/ui/PageHeader.jsx';
+import Menu, { MenuItem, MenuSeparator } from '../../components/ui/Menu.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import EmptyState from '../../components/ui/EmptyState.jsx';
+import { SkeletonRows } from '../../components/ui/Skeleton.jsx';
+import { useConfirm } from '../../components/ui/ConfirmDialog.jsx';
+import { useCrumb } from '../../components/ui/Breadcrumbs.jsx';
 import RichTextarea from '../../components/RichTextarea.jsx';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
-import { naira } from './ArchiveBooks.jsx';
+import { BookForm, Cover, naira } from './ArchiveBooks.jsx';
+import { LANGS } from '../../constants.js';
 
 const words = (s) => (String(s || '').trim().match(/\S+/g) || []).length;
+const langName = (c) => LANGS.find((l) => l.code === c)?.label || c;
 
 function ChapterForm({ bookId, initial, position, req, toast, onClose, onSaved }) {
   const isNew = initial?.number == null;
@@ -34,8 +42,11 @@ function ChapterForm({ bookId, initial, position, req, toast, onClose, onSaved }
   });
   const [saving, setSaving] = useState(false);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v?.target ? v.target.value : v }));
+  const ready = form.title.trim() && form.body.trim();
 
-  async function save() {
+  async function save(e) {
+    e?.preventDefault();
+    if (!ready) return;
     setSaving(true);
     try {
       await req(`/api/admin/archive/books/${bookId}/chapters`, 'POST', {
@@ -48,47 +59,48 @@ function ChapterForm({ bookId, initial, position, req, toast, onClose, onSaved }
       });
       toast.success(isNew ? 'Chapter added.' : 'Chapter saved.');
       onSaved();
-    } catch (e) {
-      toast.error(e.message || 'Could not save the chapter.');
+    } catch (err) {
+      toast.error(err.message || 'The chapter could not be saved.');
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <Modal
+    <Sheet
       open
-      size="xl"
+      size="2xl"
       onClose={onClose}
-      title={isNew ? `New chapter (${position})` : `Chapter ${position}`}
-      sub={`${words(form.body).toLocaleString()} words`}
+      title={isNew ? `New chapter ${position}` : `Chapter ${position}: ${initial.title}`}
+      sub={`${words(form.body).toLocaleString()} words${ready ? '' : '. A chapter needs a title and its text.'}`}
       footer={(
         <>
-          <button className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" onClick={save} disabled={saving || !form.title.trim() || !form.body.trim()}>
-            {saving ? 'Saving…' : isNew ? 'Add chapter' : 'Save'}
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" form="chapter-form" className="btn-primary" disabled={saving || !ready}>
+            {saving ? 'Saving…' : isNew ? 'Add chapter' : 'Save chapter'}
           </button>
         </>
       )}
     >
-      <div className="space-y-4">
+      <form id="chapter-form" onSubmit={save} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_260px]">
           <div>
-            <label className="label">Chapter title</label>
-            <input className="input" value={form.title} onChange={set('title')} placeholder="e.g. Why we witness" />
+            <label htmlFor="ch-title" className="label">Chapter title</label>
+            <input id="ch-title" className="input" value={form.title} onChange={set('title')} placeholder="Why we witness" />
           </div>
           <div>
-            <label className="label">Key verse (optional)</label>
-            <input className="input" value={form.key_verse} onChange={set('key_verse')} placeholder="e.g. Mark 16:15" />
+            <label htmlFor="ch-verse" className="label">Key verse <span className="font-normal text-zinc-500">(optional)</span></label>
+            <input id="ch-verse" className="input" value={form.key_verse} onChange={set('key_verse')} placeholder="Mark 16:15" />
           </div>
         </div>
         <div>
-          <label className="label">Text</label>
-          <RichTextarea value={form.body} onChange={set('body')} className="min-h-[340px]" placeholder="Write or paste the chapter. Leave a blank line between paragraphs." />
+          <label htmlFor="ch-body" className="label">Text</label>
+          <RichTextarea id="ch-body" value={form.body} onChange={set('body')} className="min-h-[340px]"
+            placeholder="Write or paste the chapter. Leave a blank line between paragraphs." />
         </div>
         <div>
-          <label className="label">Discussion questions (optional)</label>
-          <textarea className="input min-h-[80px]" value={form.questions} onChange={set('questions')} placeholder="One question per line" />
+          <label htmlFor="ch-questions" className="label">Discussion questions <span className="font-normal text-zinc-500">(optional)</span></label>
+          <textarea id="ch-questions" className="input min-h-[80px]" value={form.questions} onChange={set('questions')} placeholder="One question per line" />
         </div>
         <TranslationFields
           fields={[
@@ -100,8 +112,8 @@ function ChapterForm({ bookId, initial, position, req, toast, onClose, onSaved }
           onChange={(next) => setForm((f) => ({ ...f, translations: next }))}
           english={form}
         />
-      </div>
-    </Modal>
+      </form>
+    </Sheet>
   );
 }
 
@@ -110,30 +122,38 @@ export default function ArchiveChapters() {
   const { api, key } = useAuth();
   const req = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
 
   const [book, setBook] = useState(null);
   const [chapters, setChapters] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // {} = new
-  const [deleting, setDeleting] = useState(null);
+  const [editingBook, setEditingBook] = useState(false);
   const [dragFrom, setDragFrom] = useState(null);
   const [dragOver, setDragOver] = useState(null);
+
+  useCrumb(book?.title);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [b, c] = await Promise.all([
+      const [b, c, cats] = await Promise.all([
         req(`/api/admin/archive/books/${bookId}`),
         req(`/api/admin/archive/books/${bookId}/chapters`),
+        req('/api/admin/archive/categories').catch(() => []),
       ]);
       setBook(b);
       setChapters(Array.isArray(c) ? c : []);
+      setCategories(Array.isArray(cats) ? cats : []);
+      setError('');
     } catch (e) {
-      toast.error(e.message || 'Could not load the book.');
+      setError(e.message || 'The book could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast, bookId]);
+  }, [req, bookId]);
   useEffect(() => { load(); }, [load]);
 
   async function saveOrder(next) {
@@ -143,7 +163,7 @@ export default function ArchiveChapters() {
       await req(`/api/admin/archive/books/${bookId}/chapters/order`, 'PUT', { numbers: next.map((c) => c.number) });
     } catch (e) {
       setChapters(before);
-      toast.error(e.message || 'Could not save the order.');
+      toast.error(e.message || 'The new order could not be saved.');
     }
   }
   const move = (from, to) => {
@@ -154,102 +174,128 @@ export default function ArchiveChapters() {
     saveOrder(next);
   };
 
-  async function remove() {
+  async function remove(c) {
+    const ok = await confirm({
+      title: `Delete the chapter “${c.title}”?`,
+      message: 'It leaves the app. The other chapters keep their order.',
+      confirmLabel: 'Delete chapter', irreversible: true,
+    });
+    if (!ok) return;
     try {
-      await req(`/api/admin/archive/books/${bookId}/chapters/${deleting.number}`, 'DELETE');
+      await req(`/api/admin/archive/books/${bookId}/chapters/${c.number}`, 'DELETE');
       toast.success('Chapter deleted.');
-      setDeleting(null);
       load();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toast.error(e.message || 'The chapter could not be deleted.'); }
   }
 
   async function togglePublish() {
     const next = book.status === 'published' ? 'draft' : 'published';
     try {
       await req(`/api/admin/archive/books/${bookId}`, 'PUT', { status: next });
-      toast.success(next === 'published' ? 'The book is live in the app.' : 'The book is hidden.');
+      toast.success(next === 'published' ? 'The book is live in the app.' : 'The book is hidden from the app.');
       load();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toast.error(e.message || 'The book could not be changed.'); }
   }
 
   const total = chapters.reduce((n, c) => n + words(c.body), 0);
   const paid = Number(book?.price_kobo) > 0;
+  const live = book?.status === 'published';
+
+  if (error && !book) {
+    return (
+      <Page>
+        <PageHeader title="Archive book" />
+        <div className="card"><EmptyState tone="error" title="The book could not be loaded" description={error}
+          action={<button type="button" className="btn-ghost btn-sm" onClick={load}>Try again</button>} /></div>
+      </Page>
+    );
+  }
 
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <Link to="/archive/books" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-zinc-500 hover:text-ink">
-        <ArrowLeft className="h-4 w-4" /> All archive books
-      </Link>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div className="flex items-center gap-4">
-          <div className="flex h-16 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg text-2xl"
-            style={{ background: book?.cover_image_url ? `center/cover url(${book.cover_image_url})` : (book?.accent_color || '#1A56DB') }}>
-            {!book?.cover_image_url && (book?.cover_emoji || '📖')}
-          </div>
-          <div>
-            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">{book?.category_name || 'GOFAMINT Archive'}</div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">{book?.title || (loading ? 'Loading…' : 'Book')}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-zinc-500">
-              {book && (book.status === 'published' ? <Badge variant="blue">Published</Badge> : <Badge variant="amber">Draft</Badge>)}
-              {book && (paid ? <Badge variant="violet">{naira(book.price_kobo)} · {book.days} days</Badge> : <Badge variant="green">Free</Badge>)}
-              <span>{chapters.length} chapter{chapters.length === 1 ? '' : 's'} · {total.toLocaleString()} words</span>
-            </div>
+    <Page>
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-center gap-4">
+          <Cover book={book} className="h-16 w-12 text-2xl" />
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">{book?.title || 'Loading…'}</h1>
+            {book && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-zinc-500">
+                <StatusBadge status={book.status}>{live ? 'Published' : 'Draft'}</StatusBadge>
+                <span>{paid ? `${naira(book.price_kobo)} for ${book.days} days` : 'Free'}</span>
+                {book.category_name && <span>{book.category_name}</span>}
+                <span className="tabular">{chapters.length} chapter{chapters.length === 1 ? '' : 's'}, {total.toLocaleString()} words</span>
+              </div>
+            )}
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {book && (
-            <button className="btn-ghost" onClick={togglePublish} disabled={book.status !== 'published' && !chapters.length}>
-              {book.status === 'published' ? <><EyeOff className="h-4 w-4" /> Unpublish</> : <><Eye className="h-4 w-4" /> Publish</>}
+        {book && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <button type="button" className="btn-ghost" onClick={() => setEditingBook(true)}><Pencil className="h-4 w-4" /> Edit details</button>
+            <button type="button" className="btn-ghost" onClick={togglePublish} disabled={!live && !chapters.length}
+              title={!live && !chapters.length ? 'Write a chapter first' : undefined}>
+              {live ? <><EyeOff className="h-4 w-4" /> Unpublish</> : <><Eye className="h-4 w-4" /> Publish</>}
             </button>
-          )}
-          <button className="btn-primary" onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Add chapter</button>
-        </div>
+            <button type="button" className="btn-primary" onClick={() => setEditing({})}><Plus className="h-4 w-4" /> Add chapter</button>
+          </div>
+        )}
       </div>
 
       {paid && chapters.length > 0 && (
-        <div className="mb-4 rounded-lg bg-violet-50 px-4 py-2.5 text-sm text-violet-800">
-          The first chapter is a free preview; readers unlock the rest for {naira(book.price_kobo)}.
-        </div>
+        <p className="mb-4 rounded-md border border-violet-200 bg-violet-50 px-4 py-2.5 text-[13px] text-violet-800">
+          Chapter 1 is a free preview. Readers unlock the rest for {naira(book.price_kobo)}.
+        </p>
       )}
 
       <div className="card overflow-hidden">
-        {loading && !chapters.length ? <div className="p-8 text-sm text-zinc-500">Loading…</div> : chapters.length === 0 ? (
-          <div className="py-16 text-center">
-            <FileText className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">No chapters yet</div>
-            <div className="mt-1 text-xs text-zinc-500">Add the first chapter, then publish the book.</div>
-          </div>
+        {loading && !chapters.length ? <SkeletonRows rows={4} cols={3} /> : chapters.length === 0 ? (
+          <EmptyState icon={FileText} title="No chapters yet" description="Add the first chapter, then publish the book."
+            action={<button type="button" className="btn-primary btn-sm" onClick={() => setEditing({})}><Plus className="h-3.5 w-3.5" /> Add chapter</button>} />
         ) : (
-          <ul className="divide-y divide-zinc-100">
-            {chapters.map((c, i) => (
-              <li
-                key={c.number}
-                draggable
-                onDragStart={() => setDragFrom(i)}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(i); }}
-                onDragEnd={() => { setDragFrom(null); setDragOver(null); }}
-                onDrop={(e) => { e.preventDefault(); if (dragFrom != null) move(dragFrom, i); setDragFrom(null); setDragOver(null); }}
-                className={`flex items-center gap-3 px-4 py-3 hover:bg-zinc-25 ${dragOver === i && dragFrom !== i ? 'bg-brand-50' : ''} ${dragFrom === i ? 'opacity-50' : ''}`}
-              >
-                <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-zinc-300" />
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs font-bold text-zinc-600">{i + 1}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold text-ink">{c.title}</div>
-                  <div className="truncate text-xs text-zinc-500">
-                    {[c.key_verse, `${words(c.body).toLocaleString()} words`, c.questions?.length ? `${c.questions.length} questions` : null,
-                      Object.keys(c.translations || {}).length ? `translated: ${Object.keys(c.translations).join(', ')}` : null].filter(Boolean).join(' · ')}
+          <ol className="divide-y divide-zinc-200" aria-label="Chapters, in reading order">
+            {chapters.map((c, i) => {
+              const langs = Object.keys(c.translations || {});
+              return (
+                <li
+                  key={c.number}
+                  draggable
+                  onDragStart={() => setDragFrom(i)}
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(i); }}
+                  onDragEnd={() => { setDragFrom(null); setDragOver(null); }}
+                  onDrop={(e) => { e.preventDefault(); if (dragFrom != null) move(dragFrom, i); setDragFrom(null); setDragOver(null); }}
+                  className={`flex items-center gap-3 px-4 py-3 ${dragOver === i && dragFrom !== i ? 'bg-brand-50' : ''} ${dragFrom === i ? 'opacity-50' : ''}`}
+                >
+                  <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-zinc-400" aria-hidden="true" />
+                  <span className="w-6 shrink-0 text-right text-[13px] tabular text-zinc-500">{i + 1}</span>
+                  <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setEditing({ ...c, position: i + 1 })}>
+                    <div className="flex items-center gap-2">
+                      <span className="truncate font-medium text-ink">{c.title}</span>
+                      {paid && i === 0 && <StatusBadge tone="success">Free preview</StatusBadge>}
+                    </div>
+                    <div className="truncate text-[13px] text-zinc-500">
+                      {[c.key_verse, `${words(c.body).toLocaleString()} words`,
+                        c.questions?.length ? `${c.questions.length} question${c.questions.length === 1 ? '' : 's'}` : null,
+                        langs.length ? `In ${langs.map(langName).join(', ')}` : null].filter(Boolean).join('. ')}
+                    </div>
+                  </button>
+                  <div className="flex items-center">
+                    <button type="button" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label={`Move chapter ${i + 1} up`}
+                      className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-ink disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => move(i, i + 1)} disabled={i === chapters.length - 1} aria-label={`Move chapter ${i + 1} down`}
+                      className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-ink disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
+                    <Menu label={`Actions for chapter ${i + 1}`} trigger={(p) => (
+                      <button {...p} aria-label={`Actions for chapter ${i + 1}`} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-ink">
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    )}>
+                      <MenuItem icon={Pencil} onSelect={() => setEditing({ ...c, position: i + 1 })}>Edit</MenuItem>
+                      <MenuSeparator />
+                      <MenuItem icon={Trash2} danger onSelect={() => remove(c)}>Delete</MenuItem>
+                    </Menu>
                   </div>
-                </div>
-                {paid && i === 0 && <Badge variant="green">Preview</Badge>}
-                <div className="flex items-center gap-0.5">
-                  <button onClick={() => move(i, i - 1)} disabled={i === 0} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30" title="Move up"><ChevronUp className="h-4 w-4" /></button>
-                  <button onClick={() => move(i, i + 1)} disabled={i === chapters.length - 1} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 disabled:opacity-30" title="Move down"><ChevronDown className="h-4 w-4" /></button>
-                  <button onClick={() => setEditing({ ...c, position: i + 1 })} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100" title="Edit"><Pencil className="h-4 w-4" /></button>
-                  <button onClick={() => setDeleting(c)} className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600" title="Delete"><Trash2 className="h-4 w-4" /></button>
-                </div>
-              </li>
-            ))}
-          </ul>
+                </li>
+              );
+            })}
+          </ol>
         )}
       </div>
 
@@ -265,21 +311,10 @@ export default function ArchiveChapters() {
         />
       )}
 
-      <Modal
-        open={!!deleting}
-        size="sm"
-        onClose={() => setDeleting(null)}
-        title="Delete this chapter?"
-        sub={deleting ? `“${deleting.title}” will be removed from the app. This can’t be undone.` : ''}
-        footer={(
-          <>
-            <button className="btn-ghost" onClick={() => setDeleting(null)}>Cancel</button>
-            <button className="btn bg-red-600 text-white hover:bg-red-700" onClick={remove}>Delete</button>
-          </>
-        )}
-      >
-        <p className="text-sm text-zinc-600">The other chapters keep their order.</p>
-      </Modal>
-    </div>
+      {editingBook && book && (
+        <BookForm initial={book} categories={categories} req={req} toast={toast}
+          onClose={() => setEditingBook(false)} onSaved={() => { setEditingBook(false); load(); }} />
+      )}
+    </Page>
   );
 }

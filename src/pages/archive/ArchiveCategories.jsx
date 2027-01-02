@@ -8,7 +8,7 @@ export { CATEGORY_ICONS } from '../../components/CategoryManager.jsx';
 export default function ArchiveCategories() {
   return (
     <CategoryManager
-      section="GOFAMINT Archive"
+      base="/archive"
       path="/api/admin/archive/categories"
       count="book_count"
       noun="book"

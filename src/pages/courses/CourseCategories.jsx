@@ -6,7 +6,7 @@ import CategoryManager from '../../components/CategoryManager.jsx';
 export default function CourseCategories() {
   return (
     <CategoryManager
-      section="Church Courses"
+      base="/courses"
       path="/api/admin/courses/categories"
       count="course_count"
       noun="course"
