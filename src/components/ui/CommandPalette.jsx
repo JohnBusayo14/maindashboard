@@ -30,7 +30,7 @@ export default function CommandPalette({ open, onClose, books = [], signOut }) {
     }));
     const actions = [
       { id: 'a:book',   label: 'Create a book',        icon: Plus,      run: go('/library?new=1'),  keywords: 'new add book library' },
-      { id: 'a:notify', label: 'Send a notification',  icon: Send,      run: go('/notifications'),   keywords: 'push message announce' },
+      { id: 'a:notify', label: 'Send a notification',  icon: Send,      run: go('/notifications?new=1'),keywords: 'push message announce' },
       { id: 'a:grant',  label: 'Grant access',         icon: KeyRound,  run: go('/subscribers'),     keywords: 'subscription give premium unlock' },
       { id: 'a:church', label: 'Add a church',         icon: Building2, run: go('/churches'),        keywords: 'new church create' },
       { id: 'a:light',  label: 'Switch to light theme', icon: Sun,      run: () => setTheme('light'),  keywords: 'theme appearance' },
