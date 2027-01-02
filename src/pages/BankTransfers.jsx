@@ -22,7 +22,7 @@ import StatusBadge from '../components/ui/StatusBadge.jsx';
 import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
 import { usePending } from '../components/ui/pending.jsx';
 import { fmtDate, fmtDateTime, fmtNaira, timeAgo } from '../components/ui/format.js';
-import { BankAccountLine, BankAccountSheet } from '../components/payments/BankAccount.jsx';
+import { BankAccountLine } from '../components/payments/BankAccount.jsx';
 
 const STATUSES = ['submitted', 'awaiting_transfer', 'approved', 'rejected', 'all'];
 const LABEL = { submitted: 'To confirm', awaiting_transfer: 'Not sent yet', approved: 'Approved', rejected: 'Rejected', all: 'All' };
@@ -62,7 +62,6 @@ export default function BankTransfers() {
   const [error, setError]       = useState('');
   const [busyId, setBusyId]     = useState(null);
   const [rejecting, setRejecting] = useState(null);
-  const [editingAccount, setEditingAccount] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -156,7 +155,7 @@ export default function BankTransfers() {
           tabs={STATUSES.map((s) => ({ id: s, label: LABEL[s], count: s !== 'all' && counts[s] ? counts[s] : undefined }))} />
       </PageHeader>
 
-      <BankAccountLine settings={settings} onEdit={() => setEditingAccount(true)} />
+      <BankAccountLine settings={settings} />
 
       <DataTable key={status} label={`${LABEL[status]} bank transfers`} columns={columns} rows={rows} loading={loading} error={error} onRetry={load}
         searchText={(r) => `${r.code} ${r.sender_name || ''} ${r.email} ${itemLabel(r.plan_id)}`}
@@ -166,10 +165,6 @@ export default function BankTransfers() {
       {rejecting && (
         <RejectModal transfer={rejecting} req={req} toast={toast} onClose={() => setRejecting(null)}
           onDone={() => { setRejecting(null); done(); }} />
-      )}
-      {editingAccount && (
-        <BankAccountSheet settings={settings} req={req} toast={toast} onClose={() => setEditingAccount(false)}
-          onSaved={(s) => { setSettings(s); setEditingAccount(false); }} />
       )}
     </Page>
   );

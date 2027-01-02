@@ -3,12 +3,15 @@
 // app_settings('bank_transfer'); the app only offers bank transfer when it is
 // switched on AND has an account number. notify_email gets an alert each time
 // someone taps "I've made the transfer".
-// Backend: PUT /api/admin/bank-transfer-settings (the GET comes with the list).
-import { useState } from 'react';
+// Backend: PUT /api/admin/bank-transfer-settings (the GET comes with the
+// /api/admin/bank-transfers list).
+//   BankAccountLine  one line above the transfers table, linking to Settings
+//   BankAccountCard  the form, on Settings › Payments
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Landmark } from 'lucide-react';
-import Sheet from '../ui/Sheet.jsx';
+import SettingsCard from '../ui/SettingsCard.jsx';
 import { SwitchRow } from '../ui/Switch.jsx';
-import { useConfirm } from '../ui/ConfirmDialog.jsx';
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const pick = (s) => ({
@@ -19,8 +22,7 @@ const pick = (s) => ({
   notify_email: s?.notify_email || '',
 });
 
-/** One line above the transfers table: where the money goes, and an Edit button. */
-export function BankAccountLine({ settings, onEdit }) {
+export function BankAccountLine({ settings }) {
   if (!settings) return null;
   const live = settings.enabled && settings.account_number;
   return (
@@ -36,26 +38,21 @@ export function BankAccountLine({ settings, onEdit }) {
           ? <>{settings.bank_name || 'Bank'} <span className="font-mono tabular text-zinc-700">{settings.account_number}</span>{settings.account_name ? `, ${settings.account_name}` : ''}</>
           : 'No account number yet'}
       </span>
-      <button type="button" className="btn-ghost btn-sm" onClick={onEdit}>Edit account</button>
+      <Link to="/settings/payments" className="btn-ghost btn-sm">Change in Settings</Link>
     </div>
   );
 }
 
-export function BankAccountSheet({ settings, req, toast, onClose, onSaved }) {
-  const confirm = useConfirm();
+export function BankAccountCard({ settings, req, toast, onSaved }) {
   const [draft, setDraft]   = useState(() => pick(settings));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  useEffect(() => { setDraft(pick(settings)); }, [settings]);
   const dirty = JSON.stringify(draft) !== JSON.stringify(pick(settings));
   const set = (k) => (e) => setDraft((d) => ({ ...d, [k]: e.target.value }));
 
-  const close = async () => {
-    if (dirty && !(await confirm({ title: 'Discard your changes?', message: 'The account details you changed aren’t saved.', confirmLabel: 'Discard', cancelLabel: 'Keep editing' }))) return;
-    onClose();
-  };
-
-  const submit = async (e) => {
-    e.preventDefault();
+  const save = async (e) => {
+    e?.preventDefault();
     const number = draft.account_number.replace(/\s+/g, '');
     const errs = {};
     if (number && !/^\d{10}$/.test(number)) errs.account_number = 'Enter the 10-digit account number.';
@@ -89,24 +86,22 @@ export function BankAccountSheet({ settings, req, toast, onClose, onSaved }) {
   );
 
   return (
-    <Sheet open onClose={close} size="md" title="Receiving account"
-      sub="App users who pay by bank transfer see these details and send the money here."
-      footer={(
-        <>
-          <button type="button" className="btn-ghost" onClick={close}>Cancel</button>
-          <button type="submit" form="bank-account-form" className="btn-primary" disabled={!dirty || saving}>{saving ? 'Saving…' : 'Save account'}</button>
-        </>
-      )}>
-      <form id="bank-account-form" onSubmit={submit} noValidate className="space-y-4">
+    <SettingsCard id="bank-account" title="Bank transfer"
+      description={<>App users who pay by bank transfer see these details and send the money here. You confirm each transfer on <Link to="/bank-transfers" className="font-medium text-brand-600 hover:underline">Bank transfers</Link>.</>}
+      dirty={dirty} saving={saving} onSave={save} saveLabel="Save account">
+      <form onSubmit={save} noValidate className="space-y-4">
         <SwitchRow id="ba-enabled" label="Offer bank transfer in the app" on={draft.enabled}
           onChange={(v) => setDraft((d) => ({ ...d, enabled: v }))}>
           Only shown when there is an account number. Card payments aren’t affected.
         </SwitchRow>
-        {field('bank_name', 'Bank', { placeholder: 'For example: GTBank', autoComplete: 'off' })}
-        {field('account_number', 'Account number', { inputMode: 'numeric', autoComplete: 'off', spellCheck: false, className: 'input font-mono tabular', placeholder: '0123456789' })}
-        {field('account_name', 'Account name', { autoComplete: 'off' }, 'As the bank shows it, so people can check before they send.')}
-        {field('notify_email', 'Alert me at (optional)', { type: 'email', autoComplete: 'off', spellCheck: false, placeholder: 'name@example.com' }, 'Gets an email each time someone says they’ve made a transfer.')}
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field('bank_name', 'Bank', { placeholder: 'For example: GTBank', autoComplete: 'off' })}
+          {field('account_number', 'Account number', { inputMode: 'numeric', autoComplete: 'off', spellCheck: false, className: 'input font-mono tabular', placeholder: '0123456789' })}
+          {field('account_name', 'Account name', { autoComplete: 'off' }, 'As the bank shows it, so people can check before they send.')}
+          {field('notify_email', 'Alert me at (optional)', { type: 'email', autoComplete: 'off', spellCheck: false, placeholder: 'name@example.com' }, 'Gets an email each time someone says they’ve made a transfer.')}
+        </div>
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       </form>
-    </Sheet>
+    </SettingsCard>
   );
 }

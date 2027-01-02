@@ -3,6 +3,7 @@
 // test with POST /api/admin/mail-test. MailStatusLine is the one-line version
 // for pages that send email (Approvals); MailPanel is the full panel.
 import { useCallback, useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Mail, RefreshCcw, Send } from 'lucide-react';
 import Modal from './Modal.jsx';
 import StatusBadge from './ui/StatusBadge.jsx';
@@ -43,7 +44,7 @@ export function MailStatusLine({ req, toast, what = 'Emails' }) {
       <button type="button" className="btn-ghost btn-sm" onClick={() => setOpen(true)}>Details</button>
       {open && (
         <Modal open onClose={() => setOpen(false)} size="lg" title="Email setup" sub="Approval and rejection emails go out through Resend."
-          footer={<button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
+          footer={<><Link to="/settings/email" className="btn-ghost">Open email settings</Link><button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button></>}>
           <MailPanel mail={mail} req={req} toast={toast} />
         </Modal>
       )}
@@ -60,6 +61,8 @@ export function MailPanel({ mail, req, toast }) {
   const [sending, setSending] = useState(false);
   const [last, setLast] = useState(null);
   const s = stateOf(probe, loading);
+  // The first hint is already the status line.
+  const extra = (probe?.hints || []).filter((h) => h !== s.text);
 
   const send = async (e) => {
     e.preventDefault();
@@ -104,9 +107,9 @@ export function MailPanel({ mail, req, toast }) {
         </dl>
       )}
 
-      {!!probe?.hints?.length && (
+      {!!extra.length && (
         <ul className="list-disc space-y-1 pl-5 text-[13px] text-zinc-700">
-          {probe.hints.map((h, i) => <li key={i}>{h}</li>)}
+          {extra.map((h, i) => <li key={i}>{h}</li>)}
         </ul>
       )}
 
@@ -124,7 +127,7 @@ export function MailPanel({ mail, req, toast }) {
             </p>}
         {last && (
           <p className={`mt-2 text-[13px] ${last.ok ? 'text-emerald-700' : 'text-red-600'}`} role="status">
-            {last.ok ? <>Sent to {last.to}. Resend ID <span className="font-mono">{last.id}</span>.</> : <>Not sent to {last.to}: {last.error || 'unknown error'}.</>}
+            {last.ok ? <>Sent to {last.to}. Resend ID <span className="font-mono">{last.id}</span>.</> : <>Not sent to {last.to}: {String(last.error || 'unknown error').replace(/\.+$/, '')}.</>}
           </p>
         )}
       </form>

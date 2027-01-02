@@ -4,7 +4,7 @@
 import {
   LayoutGrid, Library, BookOpen, Flame, Music2, BookCopy, GraduationCap, Gamepad2,
   Clapperboard, Languages, Users, Building2, ShieldCheck, MapPin, CreditCard,
-  Landmark, DollarSign, Megaphone, Bell, Gift, Trophy, Settings, PlugZap, SlidersHorizontal,
+  Landmark, DollarSign, Megaphone, Bell, Gift, Trophy, Settings, PlugZap, SlidersHorizontal, Wallet, Mail,
 } from 'lucide-react';
 
 export const NAV = [
@@ -61,6 +61,8 @@ export const SETTINGS_ITEM = { to: '/settings', icon: Settings, label: 'Settings
 
 export const SETTINGS_NAV = [
   { to: '/settings/general', icon: SlidersHorizontal, label: 'General', description: 'App updates and whether Sunday School is paid for new users.' },
+  { to: '/settings/payments', icon: Wallet, label: 'Payments', description: 'The bank account app users pay into by transfer, and where prices are set.' },
+  { to: '/settings/email', icon: Mail, label: 'Email', description: 'Whether the server can send email, with a test send.' },
   { to: '/settings/connection', icon: PlugZap, label: 'Connection', description: 'The API server this console talks to, and your admin key.' },
 ];
 

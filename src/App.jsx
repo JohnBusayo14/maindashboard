@@ -5,6 +5,8 @@ import SettingsLayout from './components/ui/SettingsLayout.jsx';
 import Library      from './pages/Library.jsx';
 import Connection   from './pages/settings/Connection.jsx';
 import General      from './pages/settings/General.jsx';
+import Payments     from './pages/settings/Payments.jsx';
+import Email        from './pages/settings/Email.jsx';
 import Login        from './pages/Login.jsx';
 import Overview     from './pages/Overview.jsx';
 import Units        from './pages/Units.jsx';
@@ -116,6 +118,8 @@ export default function App() {
         <Route path="settings" element={<SettingsLayout />}>
           <Route index             element={<Navigate to="/settings/general" replace />} />
           <Route path="general"    element={<General />} />
+          <Route path="payments"   element={<Payments />} />
+          <Route path="email"      element={<Email />} />
           <Route path="connection" element={<Connection />} />
         </Route>
 
