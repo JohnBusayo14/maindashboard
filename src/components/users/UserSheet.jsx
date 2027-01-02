@@ -188,7 +188,7 @@ export default function UserSheet({ id, api, req, toast, onClose, onChanged, sta
       </button>
     </>
   ) : (
-    <Link to="/subscribers" className="btn-ghost"><CreditCard className="h-4 w-4" /> Open Subscribers</Link>
+    <Link to={a ? `/subscribers?q=${encodeURIComponent(a.email)}` : '/subscribers'} className="btn-ghost"><CreditCard className="h-4 w-4" /> Open Subscribers</Link>
   );
 
   return (
