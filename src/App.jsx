@@ -36,6 +36,7 @@ import Courses            from './pages/courses/Courses.jsx';
 import CourseLessons      from './pages/courses/CourseLessons.jsx';
 import CourseCategories   from './pages/courses/CourseCategories.jsx';
 import Assemblies         from './pages/directory/Assemblies.jsx';
+import ChurchUpdates      from './pages/directory/ChurchUpdates.jsx';
 import TriviaLevels       from './pages/games/TriviaLevels.jsx';
 import TriviaQuestions    from './pages/games/TriviaQuestions.jsx';
 
@@ -98,6 +99,7 @@ export default function App() {
         <Route path="churches"     element={<Churches />} />
         <Route path="approvals"    element={<Approvals />} />
         <Route path="assemblies"   element={<Assemblies />} />
+        <Route path="assemblies/updates" element={<ChurchUpdates />} />
 
         {/* Money */}
         <Route path="subscribers"    element={<Subscribers />} />

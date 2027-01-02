@@ -7,7 +7,7 @@ import { usePending } from './pending.jsx';
 const ROWS = [
   { key: 'applications', to: '/approvals',      icon: ShieldCheck, one: 'church application', many: 'church applications' },
   { key: 'transfers',    to: '/bank-transfers', icon: Landmark,    one: 'bank transfer to check', many: 'bank transfers to check' },
-  { key: 'updates',      to: '/assemblies?tab=updates', icon: MapPin, one: 'church profile update', many: 'church profile updates' },
+  { key: 'updates',      to: '/assemblies/updates', icon: MapPin, one: 'church profile update', many: 'church profile updates' },
 ];
 
 export default function InboxBell() {

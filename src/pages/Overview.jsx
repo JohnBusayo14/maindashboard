@@ -133,7 +133,7 @@ export default function Overview() {
             <Kpi to="/users" label="New this week" value={s?.new_7d} loading={!s && loading} hint="Accounts created in the last 7 days" />
             <Kpi to="/subscribers" label="With a subscription" value={data.people.length} loading={loading && !data.people.length}
               hint={`${fmtNumber(premium)} on Premium`} />
-            <Kpi to={c.applications ? '/approvals' : c.transfers ? '/bank-transfers' : '/assemblies?tab=updates'} label="Waiting for you"
+            <Kpi to={c.applications ? '/approvals' : c.transfers ? '/bank-transfers' : '/assemblies/updates'} label="Waiting for you"
               value={pending.total} loading={c.applications === undefined}
               hint={waiting.length ? waiting.join(' · ') : 'All caught up'} attention={pending.total > 0} />
           </section>
