@@ -127,7 +127,7 @@ export default function DataTable({
         </div>
       )}
 
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full text-[13px]" aria-label={label} aria-busy={loading || undefined}>
           <thead>
             <tr className="border-b border-zinc-200 bg-surface text-left text-[12px] font-medium text-zinc-500">

@@ -268,7 +268,7 @@ function RecentSubscribers({ people, loading }) {
           description="People who buy Premium, a Sunday School class or a book will appear here."
           action={<Link to="/subscribers" className="btn-ghost btn-sm">Grant access</Link>} />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-zinc-200 bg-surface text-left text-[12px] font-medium text-zinc-500">

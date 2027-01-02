@@ -444,7 +444,7 @@ export default function TriviaQuestions() {
               description={filtered ? 'Change the search or the filters.' : 'Import a reviewed CSV, or add a question yourself.'}
               action={!filtered && <button type="button" className="btn-primary btn-sm" onClick={() => setImporting(true)}><Upload className="h-3.5 w-3.5" /> Import</button>} />
           ) : (
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full text-[13px]" aria-label="Trivia questions" aria-busy={loading || undefined}>
                 <thead>
                   <tr className="border-b border-zinc-200 bg-surface text-left text-[12px] font-medium text-zinc-500">
