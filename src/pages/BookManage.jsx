@@ -21,7 +21,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ChevronLeft, Plus, RefreshCcw, Search, Edit3, Trash2, BookOpen,
-  Save, CalendarDays, Users, AlertTriangle, Sparkles, Eye, EyeOff,
+  Save, CalendarDays, Users, AlertTriangle, Sparkles,
   CalendarPlus,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
@@ -29,6 +29,7 @@ import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Modal from '../components/Modal.jsx';
 import Badge from '../components/Badge.jsx';
+import ShowInAppSwitch, { SHOW_IN_APP_HELP } from '../components/ShowInAppSwitch.jsx';
 import EntryFormModal, { ENTRY_TYPES, VIGIL_TYPES, fmtDate } from '../components/EntryFormModal.jsx';
 import { VICTORY_BOOK_SLUG } from './victory/victoryData.js';
 
@@ -297,18 +298,15 @@ export default function BookManage() {
           </div>
 
           <div className="sm:col-span-2 flex items-center justify-between gap-3">
-            <button
-              onClick={() => setMeta((m) => ({ ...m, available: !m.available }))}
-              className={
-                'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ring-1 ' +
-                (meta.available
-                  ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                  : 'bg-amber-50 text-amber-700 ring-amber-200')
-              }
-            >
-              {meta.available ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-              {meta.available ? 'Available to users' : 'Coming soon (hidden)'}
-            </button>
+            <div className="flex items-center gap-3">
+              <ShowInAppSwitch id="manage-show-in-app" on={!!meta.available} onChange={(v) => setMeta((m) => ({ ...m, available: v }))} />
+              <div>
+                <label htmlFor="manage-show-in-app" className="text-sm font-semibold text-ink">
+                  Show in the app · {meta.available ? 'On' : 'Off'}
+                </label>
+                <p className="text-xs text-zinc-500">{meta.available ? SHOW_IN_APP_HELP.on : SHOW_IN_APP_HELP.off} Save to apply.</p>
+              </div>
+            </div>
             <div className="flex items-center gap-2">
               {metaDirty && (
                 <span className="text-[11px] font-semibold text-amber-700">Unsaved changes</span>

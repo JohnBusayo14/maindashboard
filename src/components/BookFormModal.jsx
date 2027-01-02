@@ -1,11 +1,12 @@
 // components/BookFormModal.jsx
 // Create a library book, or edit one's details (title, cover, route,
-// availability, translations). Opened from the sidebar: "New book" and each
+// translations) and switch it on or off in the app. Opened from the sidebar: "New book" and each
 // book's "Book settings".
 
 import { useState } from 'react';
 import Modal from './Modal.jsx';
 import TranslationFields, { compactTranslations } from './TranslationFields.jsx';
+import ShowInAppSwitch, { SHOW_IN_APP_HELP } from './ShowInAppSwitch.jsx';
 
 export const slugify = (s) =>
   String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
@@ -74,6 +75,16 @@ export default function BookFormModal({ initial, onClose, onSaved, req, toast })
         </>
       }>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className={'sm:col-span-2 flex items-center justify-between gap-4 rounded-lg px-4 py-3 ring-1 ' +
+          (form.available ? 'bg-brand-50 ring-brand-100' : 'bg-zinc-50 ring-zinc-200')}>
+          <div>
+            <label htmlFor="book-show-in-app" className="text-sm font-semibold text-ink">
+              Show in the app · <span className={form.available ? 'text-brand-700' : 'text-zinc-500'}>{form.available ? 'On' : 'Off'}</span>
+            </label>
+            <p className="mt-0.5 text-xs text-zinc-600">{form.available ? SHOW_IN_APP_HELP.on : SHOW_IN_APP_HELP.off}</p>
+          </div>
+          <ShowInAppSwitch id="book-show-in-app" on={form.available} onChange={(v) => setForm((f) => ({ ...f, available: v }))} />
+        </div>
         <div className="sm:col-span-2">
           <label className="label">Title *</label>
           <input className="input" value={form.title} onChange={setTitle} placeholder="Victory Month Prayer Bulletin 2026" />
@@ -127,13 +138,6 @@ export default function BookFormModal({ initial, onClose, onSaved, req, toast })
           <label className="label">Language</label>
           <input className="input" value={form.language} onChange={set('language')} placeholder="en" />
         </div>
-        <div className="sm:col-span-2">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={form.available} onChange={set('available')} />
-            <span>Available — visible to users in the mobile app library</span>
-          </label>
-        </div>
-
         <div className="sm:col-span-2">
           <TranslationFields
             fields={[

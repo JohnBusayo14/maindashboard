@@ -11,6 +11,7 @@ import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from './Toast.jsx';
 import BookFormModal from './BookFormModal.jsx';
+import ShowInAppSwitch from './ShowInAppSwitch.jsx';
 import { VICTORY_BOOK_SLUG } from '../pages/victory/victoryData.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -127,6 +128,7 @@ export default function Layout() {
   const [open, setOpen]         = useState({});      // book id → expanded
   const [editing, setEditing]   = useState(null);    // book row in the settings modal
   const [creating, setCreating] = useState(false);
+  const [switching, setSwitching] = useState({});  // book id → saving its switch
 
   const loadBooks = useCallback(async () => {
     try {
@@ -137,6 +139,21 @@ export default function Layout() {
     }
   }, [req]);
   useEffect(() => { loadBooks(); }, [loadBooks]);
+
+  // The sidebar's quick "Show in the app" switch: saves straight away.
+  const switchBook = async (book, available) => {
+    setSwitching((s) => ({ ...s, [book.id]: true }));
+    setBooks((list) => (list || []).map((b) => (b.id === book.id ? { ...b, available } : b)));
+    try {
+      await req(`/api/admin/books/${book.id}`, 'PUT', { available });
+      toast.success(available ? `${book.title} is now in the app.` : `${book.title} is now hidden from the app.`);
+    } catch (e) {
+      toast.error(e.message || 'Could not change the switch.');
+    } finally {
+      setSwitching((s) => ({ ...s, [book.id]: false }));
+      loadBooks();
+    }
+  };
 
   const groups = useMemo(
     () => (books || FALLBACK_BOOKS).map((b) => ({ book: b, links: bookLinks(b) })),
@@ -259,11 +276,26 @@ export default function Layout() {
                         <span className="text-[15px] leading-none">{book.cover_emoji || <BookMarked className="h-4 w-4" />}</span>
                         <span className="truncate">{book.title}</span>
                         {book.available === false && (
-                          <span className="ml-auto shrink-0 rounded bg-amber-50 px-1 text-[9px] font-bold uppercase text-amber-700">Soon</span>
+                          <span className="ml-auto shrink-0 rounded bg-zinc-200 px-1 text-[9px] font-bold uppercase text-zinc-600" title="Switched off: not in the app">Hidden</span>
                         )}
                       </button>
                       {expanded && (
                         <div className="ml-[15px] mt-0.5 mb-1 flex flex-col gap-0.5 border-l border-zinc-200 pl-2">
+                          {real && (
+                            <div className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] font-medium text-zinc-600">
+                              <ShowInAppSwitch
+                                size="sm"
+                                id={`sidebar-switch-${book.id}`}
+                                label={`Show ${book.title} in the app`}
+                                on={book.available !== false}
+                                busy={!!switching[book.id]}
+                                onChange={(v) => switchBook(book, v)}
+                              />
+                              <label htmlFor={`sidebar-switch-${book.id}`} className="cursor-pointer truncate">
+                                {book.available === false ? 'Hidden from the app' : 'Shown in the app'}
+                              </label>
+                            </div>
+                          )}
                           {links.map((l) => <NavItem key={l.to} it={l} nested />)}
                           {real && (
                             <button
