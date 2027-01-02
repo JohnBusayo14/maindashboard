@@ -81,7 +81,7 @@ export default function BookManage() {
       if (!found) { toast.error('Book not found.'); nav('/'); return; }
       // Victory Month uses the dedicated /victory editor — keep this generic
       // page out of its flow.
-      if (found.slug === VICTORY_BOOK_SLUG) { nav('/victory', { replace: true }); return; }
+      if (found.slug === VICTORY_BOOK_SLUG) { nav('/prayer-bulletin', { replace: true }); return; }
       setBook(found);
       setMeta({
         title:           found.title || '',

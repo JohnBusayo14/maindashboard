@@ -160,14 +160,14 @@ export default function VictoryDayEditor() {
   const goTo = useCallback((delta) => {
     if (dirty && !window.confirm('Discard unsaved changes?')) return;
     const next = Math.max(1, Math.min(allDays.length, form.day + delta));
-    nav(`/victory/day/${next}`);
+    nav(`/prayer-bulletin/day/${next}`);
   }, [dirty, allDays.length, form.day, nav]);
 
   // "Save & next" — saves the current day then advances. Keeps content
   // editors in the flow without juggling two buttons + the dirty-prompt.
   const saveAndNext = useCallback(() => {
     if (form.day >= allDays.length) { save(); return; }
-    save(() => nav(`/victory/day/${form.day + 1}`));
+    save(() => nav(`/prayer-bulletin/day/${form.day + 1}`));
   }, [save, nav, form.day, allDays.length]);
 
   // Copy the previous day's body into this one — useful when consecutive days
@@ -234,7 +234,7 @@ export default function VictoryDayEditor() {
       {/* ── HEADER + BREADCRUMB ────────────────────────────────────────────── */}
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link to="/victory" className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-600 hover:text-brand-700">
+          <Link to="/prayer-bulletin" className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-600 hover:text-brand-700">
             <ArrowLeft className="h-3 w-3" /> Prayer Bulletin
           </Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">

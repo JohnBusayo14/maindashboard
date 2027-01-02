@@ -46,7 +46,7 @@ export default function BookEntries() {
       // generic page out of the loop so admins don't end up editing the same
       // content from two surfaces. Old bookmarks land in the right place.
       if (found.slug === VICTORY_BOOK_SLUG) {
-        nav('/victory', { replace: true });
+        nav('/prayer-bulletin', { replace: true });
         return;
       }
       setBook(found);

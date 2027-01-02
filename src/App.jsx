@@ -1,6 +1,9 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router-dom';
 import { useAuth } from './auth.jsx';
-import Layout from './components/Layout.jsx';
+import AppShell from './components/ui/AppShell.jsx';
+import SettingsLayout from './components/ui/SettingsLayout.jsx';
+import Library      from './pages/Library.jsx';
+import Connection   from './pages/settings/Connection.jsx';
 import Login        from './pages/Login.jsx';
 import Dashboard    from './pages/Dashboard.jsx';
 import Units        from './pages/Units.jsx';
@@ -37,6 +40,12 @@ import Assemblies         from './pages/directory/Assemblies.jsx';
 import TriviaLevels       from './pages/games/TriviaLevels.jsx';
 import TriviaQuestions    from './pages/games/TriviaQuestions.jsx';
 
+// Old address → new address, keeping the :params.
+function Moved({ to }) {
+  const params = useParams();
+  return <Navigate to={to.replace(/:(\w+)/g, (_, k) => params[k] ?? '')} replace />;
+}
+
 const Guard = ({ children }) => {
   const { isAuthed } = useAuth();
   return isAuthed ? children : <Navigate to="/login" replace />;
@@ -50,34 +59,27 @@ export default function App() {
         path="/"
         element={
           <Guard>
-            <Layout />
+            <AppShell />
           </Guard>
         }
       >
-        <Route index               element={<Dashboard />} />
-        <Route path="units"        element={<Units />} />
-        <Route path="lessons"      element={<Lessons />} />
-        <Route path="quizzes"      element={<Quizzes />} />
+        <Route index element={<Dashboard />} />
+
+        {/* Content */}
+        <Route path="library"                  element={<Library />} />
+        <Route path="library/:bookId"          element={<BookManage />} />
+        <Route path="library/:bookId/entries"  element={<BookEntries />} />
+        <Route path="sunday-school"            element={<Navigate to="/sunday-school/units" replace />} />
+        <Route path="sunday-school/units"      element={<Units />} />
+        <Route path="sunday-school/lessons"    element={<Lessons />} />
+        <Route path="sunday-school/quizzes"    element={<Quizzes />} />
+        <Route path="sunday-school/quarters"   element={<QuarterInfo />} />
+        <Route path="sunday-school/verses"     element={<BibleVerses />} />
+        <Route path="prayer-bulletin"                 element={<VictoryMonth />} />
+        <Route path="prayer-bulletin/day/:dayId"      element={<VictoryDayEditor />} />
+        <Route path="prayer-bulletin/vigil/new"       element={<VictoryVigilEditor />} />
+        <Route path="prayer-bulletin/vigil/:vigilId"  element={<VictoryVigilEditor />} />
         <Route path="hymns"        element={<Hymns />} />
-        <Route path="quarter-info" element={<QuarterInfo />} />
-        <Route path="translations" element={<Translations />} />
-        <Route path="subscribers"  element={<Subscribers />} />
-        <Route path="users"        element={<Users />} />
-        <Route path="accounts"     element={<Accounts />} />
-        <Route path="rewards"      element={<Rewards />} />
-        <Route path="pricing"      element={<Pricing />} />
-        <Route path="bank-transfers" element={<BankTransfers />} />
-        <Route path="notifications" element={<Notifications />} />
-        <Route path="approvals"    element={<Approvals />} />
-        <Route path="churches"            element={<Churches />} />
-        <Route path="books"                 element={<Navigate to="/" replace />} />
-        <Route path="books/:bookId/manage"  element={<BookManage />} />
-        <Route path="books/:bookId/entries" element={<BookEntries />} />
-        <Route path="videos"              element={<Videos />} />
-        <Route path="victory"             element={<VictoryMonth />} />
-        <Route path="victory/day/:dayId"  element={<VictoryDayEditor />} />
-        <Route path="victory/vigil/new"   element={<VictoryVigilEditor />} />
-        <Route path="victory/vigil/:vigilId" element={<VictoryVigilEditor />} />
         <Route path="archive/books"         element={<ArchiveBooks />} />
         <Route path="archive/books/:bookId" element={<ArchiveChapters />} />
         <Route path="archive/categories"    element={<ArchiveCategories />} />
@@ -85,12 +87,47 @@ export default function App() {
         <Route path="courses/lessons"           element={<CourseLessons />} />
         <Route path="courses/lessons/:courseId" element={<CourseLessons />} />
         <Route path="courses/categories"        element={<CourseCategories />} />
-        <Route path="assemblies"                element={<Assemblies />} />
         <Route path="games/levels"              element={<TriviaLevels />} />
         <Route path="games/questions"           element={<TriviaQuestions />} />
-        <Route path="leaderboard"  element={<Leaderboard />} />
-        <Route path="banners"      element={<Banners />} />
-        <Route path="bible-verses" element={<BibleVerses />} />
+        <Route path="videos"       element={<Videos />} />
+        <Route path="translations" element={<Translations />} />
+
+        {/* People */}
+        <Route path="users"        element={<Users />} />
+        <Route path="accounts"     element={<Accounts />} />
+        <Route path="churches"     element={<Churches />} />
+        <Route path="approvals"    element={<Approvals />} />
+        <Route path="assemblies"   element={<Assemblies />} />
+
+        {/* Money */}
+        <Route path="subscribers"    element={<Subscribers />} />
+        <Route path="bank-transfers" element={<BankTransfers />} />
+        <Route path="pricing"        element={<Pricing />} />
+        <Route path="banners"        element={<Banners />} />
+
+        {/* Engagement */}
+        <Route path="notifications" element={<Notifications />} />
+        <Route path="rewards"       element={<Rewards />} />
+        <Route path="leaderboard"   element={<Leaderboard />} />
+
+        {/* Settings */}
+        <Route path="settings" element={<SettingsLayout />}>
+          <Route index             element={<Navigate to="/settings/connection" replace />} />
+          <Route path="connection" element={<Connection />} />
+        </Route>
+
+        {/* Old addresses */}
+        <Route path="units"        element={<Navigate to="/sunday-school/units" replace />} />
+        <Route path="lessons"      element={<Navigate to="/sunday-school/lessons" replace />} />
+        <Route path="quizzes"      element={<Navigate to="/sunday-school/quizzes" replace />} />
+        <Route path="quarter-info" element={<Navigate to="/sunday-school/quarters" replace />} />
+        <Route path="bible-verses" element={<Navigate to="/sunday-school/verses" replace />} />
+        <Route path="books"                 element={<Navigate to="/library" replace />} />
+        <Route path="books/:bookId/manage"  element={<Moved to="/library/:bookId" />} />
+        <Route path="books/:bookId/entries" element={<Moved to="/library/:bookId/entries" />} />
+        <Route path="victory"               element={<Navigate to="/prayer-bulletin" replace />} />
+        <Route path="victory/day/:dayId"    element={<Moved to="/prayer-bulletin/day/:dayId" />} />
+        <Route path="victory/vigil/:vigilId" element={<Moved to="/prayer-bulletin/vigil/:vigilId" />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

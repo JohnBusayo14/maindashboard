@@ -178,13 +178,13 @@ export default function VictoryMonth() {
           <button
             onClick={() => {
               const nextNum = days.length ? Math.max(...days.map((d) => d.day)) + 1 : 1;
-              nav(`/victory/day/${nextNum}`);
+              nav(`/prayer-bulletin/day/${nextNum}`);
             }}
             className="btn-ghost"
           >
             <Plus className="h-4 w-4" /> New day
           </button>
-          <button onClick={() => nav('/victory/vigil/new')} className="btn-primary">
+          <button onClick={() => nav('/prayer-bulletin/vigil/new')} className="btn-primary">
             <Plus className="h-4 w-4" /> New vigil
           </button>
         </div>
@@ -319,7 +319,7 @@ export default function VictoryMonth() {
                   </div>
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                     {list.map((d) => (
-                      <DayCard key={d.day} d={d} onOpen={() => nav(`/victory/day/${d.day}`)} />
+                      <DayCard key={d.day} d={d} onOpen={() => nav(`/prayer-bulletin/day/${d.day}`)} />
                     ))}
                   </div>
                 </section>
@@ -341,7 +341,7 @@ export default function VictoryMonth() {
                 Standalone vigil guides — Family · Youth · Women · Men · General. Click a card to edit.
               </div>
             </div>
-            <button onClick={() => nav('/victory/vigil/new')} className="btn-primary">
+            <button onClick={() => nav('/prayer-bulletin/vigil/new')} className="btn-primary">
               <Plus className="h-4 w-4" /> New vigil
             </button>
           </div>
@@ -369,7 +369,7 @@ export default function VictoryMonth() {
 
                   {inGroup.length === 0 ? (
                     <button
-                      onClick={() => nav('/victory/vigil/new')}
+                      onClick={() => nav('/prayer-bulletin/vigil/new')}
                       className="group block w-full rounded-2xl border-2 border-dashed bg-zinc-25/40 py-8 text-center transition hover:bg-zinc-50"
                       style={{ borderColor: accent + '55' }}
                     >
@@ -389,7 +389,7 @@ export default function VictoryMonth() {
                   ) : (
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                       {inGroup.map((v) => (
-                        <VigilCard key={v.id} v={v} onOpen={() => nav(`/victory/vigil/${v.id}`)} />
+                        <VigilCard key={v.id} v={v} onOpen={() => nav(`/prayer-bulletin/vigil/${v.id}`)} />
                       ))}
                     </div>
                   )}
@@ -402,8 +402,8 @@ export default function VictoryMonth() {
 
       {/* ── AUDIT TAB ─────────────────────────────────────────────────────── */}
       {tab === 'audit' && (
-        <AuditPanel days={days} vigils={vigils} onOpenDay={(n) => nav(`/victory/day/${n}`)}
-                    onOpenVigil={(id) => nav(`/victory/vigil/${id}`)} />
+        <AuditPanel days={days} vigils={vigils} onOpenDay={(n) => nav(`/prayer-bulletin/day/${n}`)}
+                    onOpenVigil={(id) => nav(`/prayer-bulletin/vigil/${id}`)} />
       )}
 
       {/* ── BULK IMPORT / EXPORT MODAL ───────────────────────────────────── */}
