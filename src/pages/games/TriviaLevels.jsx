@@ -1,20 +1,25 @@
 // pages/games/TriviaLevels.jsx
 // ─────────────────────────────────────────────────────────────────────────────
-// Games › Levels: the Bible Trivia levels. Each has a name, a difficulty, how
-// many questions a round asks and how many must be right to pass, and can be
-// turned off. The counts show how many questions are live and how many are
+// Bible Games › Levels: the Bible Trivia levels. Each has a name, a difficulty,
+// how many questions a round asks and how many must be right to pass, and can
+// be turned off. The counts show how many questions are live and how many are
 // still drafts. A level can only be deleted when it has no questions.
 // API: /api/admin/trivia/levels (backend routes/trivia.js).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Layers, Plus, RefreshCcw, Pencil, Trash2, Power, ListChecks } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Layers, Plus, Pencil, Trash2, ListChecks } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
-import Modal from '../../components/Modal.jsx';
-import Badge from '../../components/Badge.jsx';
+import Sheet from '../../components/ui/Sheet.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
+import { Page } from '../../components/ui/PageHeader.jsx';
+import SectionHeader from '../../components/ui/SectionHeader.jsx';
+import Switch, { SwitchRow } from '../../components/ui/Switch.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import { useConfirm } from '../../components/ui/ConfirmDialog.jsx';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
 
 const formOf = (l, next) => (l ? {
@@ -29,9 +34,11 @@ function LevelForm({ initial, next, req, toast, onClose, onSaved }) {
   const [form, setForm] = useState(() => formOf(initial, next));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e?.target ? e.target.value : e }));
 
-  async function save() {
+  async function save(e) {
+    e?.preventDefault();
+    if (!form.name.trim()) return;
     setSaving(true);
     setErrors({});
     const body = {
@@ -47,24 +54,25 @@ function LevelForm({ initial, next, req, toast, onClose, onSaved }) {
       onSaved();
     } catch (err) {
       setErrors(err.fields || {});
-      toast.error(err.message || 'Could not save the level.');
+      toast.error(err.message || 'The level could not be saved.');
     } finally {
       setSaving(false);
     }
   }
 
-  const Err = ({ k }) => (errors[k] ? <p className="mt-1 text-xs font-medium text-red-600">{errors[k]}</p> : null);
+  const Err = ({ k }) => (errors[k] ? <p id={`lv-err-${k}`} className="mt-1 text-[12px] font-medium text-red-600">{errors[k]}</p> : null);
   const num = (k, label, min, max, hint) => (
     <div>
-      <label className="label">{label}</label>
-      <input className="input" type="number" min={min} max={max} value={form[k]} onChange={set(k)} />
-      {hint && <p className="mt-1 text-xs text-zinc-500">{hint}</p>}
+      <label htmlFor={`lv-${k}`} className="label">{label}</label>
+      <input id={`lv-${k}`} className="input tabular" type="number" min={min} max={max} value={form[k]} onChange={set(k)}
+        aria-invalid={errors[k] ? true : undefined} aria-describedby={errors[k] ? `lv-err-${k}` : undefined} />
+      {hint && <p className="mt-1 text-[12px] text-zinc-500">{hint}</p>}
       <Err k={k} />
     </div>
   );
 
   return (
-    <Modal
+    <Sheet
       open
       size="lg"
       onClose={onClose}
@@ -72,38 +80,41 @@ function LevelForm({ initial, next, req, toast, onClose, onSaved }) {
       sub="The app plays a round of questions from this level and shuffles the answers."
       footer={(
         <>
-          <button className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" onClick={save} disabled={saving || !form.name.trim()}>{saving ? 'Saving…' : isNew ? 'Add level' : 'Save'}</button>
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" form="level-form" className="btn-primary" disabled={saving || !form.name.trim()}>
+            {saving ? 'Saving…' : isNew ? 'Add level' : 'Save level'}
+          </button>
         </>
       )}
     >
-      <div className="space-y-4">
+      <form id="level-form" onSubmit={save} className="space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           {isNew ? num('level', 'Level number', 1, 50) : null}
           <div className={isNew ? 'sm:col-span-2' : 'sm:col-span-3'}>
-            <label className="label">Name</label>
-            <input className="input" value={form.name} onChange={set('name')} placeholder="e.g. Master" />
+            <label htmlFor="lv-name" className="label">Name</label>
+            <input id="lv-name" className="input" value={form.name} onChange={set('name')} placeholder="Master"
+              aria-invalid={errors.name ? true : undefined} aria-describedby={errors.name ? 'lv-err-name' : undefined} />
             <Err k="name" />
           </div>
-          {num('difficulty', 'Difficulty (1–10)', 1, 10)}
+          {num('difficulty', 'Difficulty, 1 to 10', 1, 10)}
           {num('round_size', 'Questions per round', 3, 50)}
           {num('pass_mark', 'Right answers to pass', 1, 50, `Out of ${form.round_size || '…'}.`)}
           <div className="sm:col-span-3">
-            <label className="label">Description (optional)</label>
-            <input className="input" value={form.description} onChange={set('description')} placeholder="One line shown under the level name" />
+            <label htmlFor="lv-description" className="label">Description <span className="font-normal text-zinc-500">(optional)</span></label>
+            <input id="lv-description" className="input" value={form.description} onChange={set('description')} placeholder="One line under the level name" />
           </div>
         </div>
-        <label className="flex items-center gap-2 text-sm font-medium text-zinc-700">
-          <input type="checkbox" checked={form.active} onChange={set('active')} /> On: shown in the app once it has enough live questions
-        </label>
+        <SwitchRow id="lv-active" label="Show in the app" on={form.active} onChange={(v) => set('active')(v)}>
+          The level appears once it has a full round of live questions.
+        </SwitchRow>
         <TranslationFields
           fields={[{ key: 'name', label: 'Name', type: 'text' }, { key: 'description', label: 'Description', type: 'text' }]}
           value={form.translations}
           onChange={(v) => setForm((f) => ({ ...f, translations: v }))}
           english={form}
         />
-      </div>
-    </Modal>
+      </form>
+    </Sheet>
   );
 }
 
@@ -111,145 +122,109 @@ export default function TriviaLevels() {
   const { api, key } = useAuth();
   const req = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
+  const navigate = useNavigate();
   const [levels, setLevels] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // 'new' or a level row
-  const [deleting, setDeleting] = useState(null);
+  const [busy, setBusy] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
       const r = await req('/api/admin/trivia/levels');
       setLevels(Array.isArray(r) ? r : []);
+      setError('');
     } catch (e) {
-      toast.error(e.message || 'Could not load the levels.');
+      setError(e.message || 'The levels could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
+  }, [req]);
   useEffect(() => { load(); }, [load]);
 
   async function toggle(l) {
+    setBusy(l.level);
     try {
       await req(`/api/admin/trivia/levels/${l.level}`, 'PUT', { active: !l.active });
       toast.success(l.active ? `Level ${l.level} is off.` : `Level ${l.level} is on.`);
-      load();
-    } catch (e) { toast.error(e.message); }
+      await load();
+    } catch (e) {
+      toast.error(e.message || 'The level could not be changed.');
+    } finally {
+      setBusy(null);
+    }
   }
 
-  async function remove() {
+  async function remove(l) {
+    const ok = await confirm({
+      title: `Delete level ${l.level}, “${l.name}”?`,
+      message: 'It has no questions. To hide a level for now, turn it off instead.',
+      confirmLabel: 'Delete level',
+    });
+    if (!ok) return;
     try {
-      await req(`/api/admin/trivia/levels/${deleting.level}`, 'DELETE');
-      toast.success(`Level ${deleting.level} deleted.`);
-      setDeleting(null);
+      await req(`/api/admin/trivia/levels/${l.level}`, 'DELETE');
+      toast.success(`Level ${l.level} deleted.`);
       load();
-    } catch (e) { toast.error(e.message); setDeleting(null); }
+    } catch (e) { toast.error(e.message || 'The level could not be deleted.'); }
   }
 
   const next = levels.length ? Math.max(...levels.map((l) => l.level)) + 1 : 1;
   const live = levels.reduce((n, l) => n + (l.live || 0), 0);
   const drafts = levels.reduce((n, l) => n + (l.draft || 0), 0);
 
-  return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Games · Bible Trivia</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Levels</h1>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-500">
-            {levels.length} levels; {live} live question{live === 1 ? '' : 's'}, {drafts} draft{drafts === 1 ? '' : 's'}.
-            {' '}A level appears in the app once it has at least a round of live questions.
-          </p>
+  const columns = [
+    { id: 'level', header: 'Level', hideable: false, sortValue: (l) => l.level,
+      cell: (l) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-zinc-100 tabular font-medium text-ink">{l.level}</span>
+          <div className="min-w-0">
+            <div className="font-medium text-ink">{l.name}</div>
+            {l.description && <div className="truncate text-[12px] text-zinc-500">{l.description}</div>}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button onClick={load} className="btn-ghost" disabled={loading}><RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh</button>
-          <button onClick={() => setEditing('new')} className="btn-primary" disabled={next > 50}><Plus className="h-4 w-4" /> New level</button>
-        </div>
-      </div>
+      ) },
+    { id: 'difficulty', header: 'Difficulty', align: 'right', hideBelow: 'md', sortValue: (l) => l.difficulty, cell: (l) => `${l.difficulty} of 10` },
+    { id: 'round', header: 'Round', align: 'right', hideBelow: 'lg', sortValue: (l) => l.round_size, cell: (l) => l.round_size },
+    { id: 'pass', header: 'Pass mark', align: 'right', hideBelow: 'lg', sortValue: (l) => l.pass_mark, cell: (l) => l.pass_mark },
+    { id: 'live', header: 'Live', align: 'right', hideBelow: 'sm', sortValue: (l) => l.live || 0, cell: (l) => <span className="font-medium text-ink">{l.live}</span> },
+    { id: 'draft', header: 'Drafts', align: 'right', hideBelow: 'md', sortValue: (l) => l.draft || 0, cell: (l) => l.draft },
+    { id: 'state', header: 'In the app', sortValue: (l) => (!l.active ? 0 : l.live >= l.round_size ? 2 : 1),
+      cell: (l) => (!l.active ? <StatusBadge tone="neutral">Off</StatusBadge>
+        : l.live >= l.round_size ? <StatusBadge tone="success">Playable</StatusBadge>
+          : <StatusBadge tone="warning">Needs {l.round_size - l.live} more live</StatusBadge>) },
+    { id: 'on', header: <span className="sr-only">On or off</span>, hideable: false, hideBelow: 'sm', className: 'w-14',
+      cell: (l) => (
+        <Switch size="sm" on={l.active} busy={busy === l.level} onChange={() => toggle(l)} label={`Show level ${l.level} in the app`} />
+      ) },
+  ];
 
-      <div className="card overflow-hidden">
-        {loading && !levels.length ? <div className="p-8 text-sm text-zinc-500">Loading…</div> : !levels.length ? (
-          <div className="py-16 text-center">
-            <Layers className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">No levels yet</div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular">
-              <thead className="bg-zinc-25">
-                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="px-5 py-2.5">Level</th>
-                  <th className="px-5 py-2.5 text-right">Difficulty</th>
-                  <th className="px-5 py-2.5 text-right">Round</th>
-                  <th className="px-5 py-2.5 text-right">Pass mark</th>
-                  <th className="px-5 py-2.5 text-right">Live</th>
-                  <th className="px-5 py-2.5 text-right">Drafts</th>
-                  <th className="px-5 py-2.5">In the app</th>
-                  <th className="px-5 py-2.5"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {levels.map((l) => {
-                  const ready = l.live >= l.round_size;
-                  return (
-                    <tr key={l.level} className={`hover:bg-zinc-25 ${l.active ? '' : 'opacity-60'}`}>
-                      <td className="px-5 py-2.5">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 font-bold text-ink">{l.level}</div>
-                          <div className="min-w-0">
-                            <div className="font-semibold text-ink">{l.name}</div>
-                            {l.description && <div className="truncate text-xs text-zinc-500">{l.description}</div>}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-5 py-2.5 text-right">{l.difficulty}/10</td>
-                      <td className="px-5 py-2.5 text-right">{l.round_size}</td>
-                      <td className="px-5 py-2.5 text-right">{l.pass_mark}</td>
-                      <td className="px-5 py-2.5 text-right font-semibold">{l.live}</td>
-                      <td className="px-5 py-2.5 text-right text-zinc-600">{l.draft}</td>
-                      <td className="px-5 py-2.5">
-                        {!l.active ? <Badge variant="zinc">Off</Badge>
-                          : ready ? <Badge variant="green">Playable</Badge>
-                            : <Badge variant="amber">Needs {l.round_size - l.live} more live</Badge>}
-                      </td>
-                      <td className="px-5 py-2.5">
-                        <div className="flex items-center justify-end gap-1">
-                          <Link to={`/games/questions?level=${l.level}`} className="btn-soft px-2.5 py-1.5 text-xs"><ListChecks className="h-3.5 w-3.5" /> Questions</Link>
-                          <button onClick={() => toggle(l)} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100" title={l.active ? 'Turn off' : 'Turn on'}><Power className="h-4 w-4" /></button>
-                          <button onClick={() => setEditing(l)} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100" title="Edit"><Pencil className="h-4 w-4" /></button>
-                          <button onClick={() => setDeleting(l)} disabled={l.live + l.draft > 0}
-                            className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-30 disabled:hover:bg-transparent"
-                            title={l.live + l.draft > 0 ? 'Only empty levels can be deleted' : 'Delete'}><Trash2 className="h-4 w-4" /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+  return (
+    <Page>
+      <SectionHeader base="/games" title="Levels"
+        description={`${levels.length} levels; ${live} live question${live === 1 ? '' : 's'}, ${drafts} draft${drafts === 1 ? '' : 's'}. A level appears in the app once it has a full round of live questions.`}
+        actions={<button type="button" onClick={() => setEditing('new')} className="btn-primary" disabled={next > 50}><Plus className="h-4 w-4" /> New level</button>} />
+
+      <DataTable label="Trivia levels" columns={columns} rows={levels} loading={loading} error={error} onRetry={load}
+        rowKey={(l) => l.level}
+        searchText={(l) => `${l.level} ${l.name} ${l.description || ''}`} searchPlaceholder="Search levels"
+        storageKey="trivia-levels" initialSort={{ id: 'level', dir: 'asc' }}
+        onRowClick={(l) => setEditing(l)}
+        rowActions={(l) => [
+          { label: 'Questions', icon: ListChecks, onSelect: () => navigate(`/games/questions?level=${l.level}`) },
+          { label: 'Edit', icon: Pencil, onSelect: () => setEditing(l) },
+          { label: 'Delete', icon: Trash2, danger: true, disabled: l.live + l.draft > 0,
+            hint: l.live + l.draft > 0 ? 'Has questions' : undefined, onSelect: () => remove(l) },
+        ]}
+        empty={{ icon: Layers, title: 'No levels yet', description: 'Add the first level, then write or import its questions.',
+          action: <button type="button" onClick={() => setEditing('new')} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New level</button> }} />
 
       {editing && (
         <LevelForm initial={editing === 'new' ? null : editing} next={next} req={req} toast={toast}
           onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
-      <Modal
-        open={!!deleting}
-        size="sm"
-        onClose={() => setDeleting(null)}
-        title={deleting ? `Delete level ${deleting.level}?` : ''}
-        sub="It has no questions. This can’t be undone."
-        footer={(
-          <>
-            <button className="btn-ghost" onClick={() => setDeleting(null)}>Cancel</button>
-            <button className="btn bg-red-600 text-white hover:bg-red-700" onClick={remove}>Delete</button>
-          </>
-        )}
-      >
-        <p className="text-sm text-zinc-600">To hide a level for now, turn it off instead.</p>
-      </Modal>
-    </div>
+    </Page>
   );
 }

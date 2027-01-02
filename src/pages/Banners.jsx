@@ -1,327 +1,328 @@
+// pages/Banners.jsx
+// ─────────────────────────────────────────────────────────────────────────────
+// Money › Ad banners. The app shows one banner at a time: the newest one that
+// is on and within its dates (GET /api/banners/active). Turning a banner on
+// from this page (PUT) turns every other banner off.
+// Backend: routes/quarterInfo.js (/api/admin/banners*). The admin list doesn't
+// include link_url, so the link is only known for the banner the app shows;
+// a PUT always replaces every field.
+// ─────────────────────────────────────────────────────────────────────────────
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Pencil, Trash2, RefreshCcw, Megaphone, Power, ImageOff } from 'lucide-react';
+import { ImageOff, Megaphone, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
-import Modal from '../components/Modal.jsx';
-import Badge from '../components/Badge.jsx';
+import PageHeader, { Page } from '../components/ui/PageHeader.jsx';
+import Sheet from '../components/ui/Sheet.jsx';
+import Switch, { SwitchRow } from '../components/ui/Switch.jsx';
+import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu.jsx';
+import StatusBadge from '../components/ui/StatusBadge.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import { fmtDateTime } from '../components/ui/format.js';
 
-const fmt = (d) =>
-  d ? new Date(d).toLocaleString('en-NG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
+const MAX_UPLOAD = 1.5 * 1024 * 1024;
+const srcOf = (b) => b.image_url || (b.image_base64 ? `data:image/jpeg;base64,${b.image_base64}` : null);
 
-const isLive = (b) => {
-  if (!b.is_active) return false;
-  const now = Date.now();
-  if (b.scheduled_at && new Date(b.scheduled_at).getTime() > now) return false;
-  if (b.expires_at   && new Date(b.expires_at).getTime()   <= now) return false;
-  return true;
-};
+// Where a banner stands right now.
+function stateOf(b, now = Date.now()) {
+  if (!b.is_active) return 'off';
+  if (b.scheduled_at && new Date(b.scheduled_at).getTime() > now) return 'scheduled';
+  if (b.expires_at && new Date(b.expires_at).getTime() <= now) return 'ended';
+  return 'live';
+}
 
 export default function Banners() {
   const { api, key } = useAuth();
   const req   = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
 
   const [rows, setRows]       = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editing, setEditing] = useState(null);
+  const [error, setError]     = useState('');
+  const [editing, setEditing] = useState(null);      // {} = new, a banner = edit
+  const [busyId, setBusyId]   = useState(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setError('');
     try {
-      const data = await req('/api/admin/banners');
-      setRows(Array.isArray(data) ? data : []);
+      const [list, active] = await Promise.all([
+        req('/api/admin/banners'),
+        req('/api/banners/active').catch(() => null),
+      ]);
+      const shown = active?.banner;
+      setRows((Array.isArray(list) ? list : []).map((b) => (shown && b.id === shown.id ? { ...b, link_url: shown.link_url || null } : b)));
     } catch (e) {
-      toast.error(e.message || 'Failed to load banners.');
+      setError(e.message || 'Check the connection and try again.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
-
+  }, [req]);
   useEffect(() => { load(); }, [load]);
 
-  const onToggle = async (b) => {
+  // The one the app shows: the newest live banner (the list is newest first).
+  const showingId = rows.find((b) => stateOf(b) === 'live')?.id;
+
+  const toggle = async (b, on) => {
+    setBusyId(b.id);
     try {
-      await req(`/api/admin/banners/${b.id}`, 'PUT', { ...b, is_active: !b.is_active });
-      toast.success(b.is_active ? 'Banner paused.' : 'Banner activated.');
+      await req(`/api/admin/banners/${b.id}`, 'PUT', { ...b, is_active: on });
+      toast.success(on ? `${b.title || 'Banner'} turned on. Other banners were turned off.` : `${b.title || 'Banner'} turned off.`);
       load();
     } catch (e) {
-      toast.error(e.message || 'Toggle failed.');
+      toast.error(e.message || 'The banner could not be changed. Try again.');
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const onDelete = async (b) => {
-    if (!confirm(`Delete banner "${b.title || 'untitled'}"?`)) return;
+  const remove = async (b) => {
+    if (!(await confirm({
+      title: `Delete ${b.title ? `“${b.title}”` : 'this banner'}?`,
+      message: b.id === showingId ? 'The app stops showing it straight away.' : 'It won’t be shown in the app again.',
+      confirmLabel: 'Delete banner', irreversible: true,
+    }))) return;
     try {
       await req(`/api/admin/banners/${b.id}`, 'DELETE');
       toast.success('Banner deleted.');
       load();
     } catch (e) {
-      toast.error(e.message || 'Delete failed.');
+      toast.error(e.message || 'The banner could not be deleted. Try again.');
     }
   };
 
-  return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Commerce</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Ad banners</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Activating a banner pauses any other active banner — only one shows at a time.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={load} className="btn-ghost" disabled={loading}>
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button onClick={() => setEditing({})} className="btn-primary">
-            <Plus className="h-4 w-4" /> New banner
-          </button>
-        </div>
-      </div>
+  const newButton = (
+    <button type="button" onClick={() => setEditing({})} className="btn-primary"><Plus className="h-4 w-4" /> New banner</button>
+  );
 
-      {loading ? (
-        <div className="card p-6"><Skeleton lines={4} /></div>
+  return (
+    <Page>
+      <PageHeader title="Ad banners"
+        description="The app shows one banner at a time: the newest one that is on and within its dates."
+        actions={newButton} />
+
+      {error ? (
+        <EmptyState tone="error" title="Banners could not be loaded" description={error}
+          action={<button type="button" className="btn-ghost btn-sm" onClick={load}>Try again</button>} />
+      ) : loading && !rows.length ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading banners">
+          {[0, 1, 2].map((i) => <div key={i} className="aspect-[4/3] animate-pulse rounded-lg border border-zinc-200 bg-surface" />)}
+        </div>
       ) : rows.length === 0 ? (
-        <div className="card py-16 text-center">
-          <Megaphone className="mx-auto h-8 w-8 text-zinc-300" />
-          <div className="mt-3 text-sm font-semibold text-zinc-700">No banners yet</div>
-          <button onClick={() => setEditing({})} className="btn-primary mt-4">
-            <Plus className="h-4 w-4" /> Create one
-          </button>
-        </div>
+        <EmptyState icon={Megaphone} title="No banners yet" description="Add a banner image and it shows on the app’s home and library screens."
+          action={<button type="button" onClick={() => setEditing({})} className="btn-primary btn-sm"><Plus className="h-4 w-4" /> New banner</button>} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Banners">
           {rows.map((b) => (
-            <BannerCard
-              key={b.id}
-              b={b}
-              onEdit={() => setEditing(b)}
-              onToggle={() => onToggle(b)}
-              onDelete={() => onDelete(b)}
-            />
+            <BannerCard key={b.id} b={b} showing={b.id === showingId} busy={busyId === b.id}
+              onEdit={() => setEditing(b)} onToggle={(on) => toggle(b, on)} onDelete={() => remove(b)} />
           ))}
-        </div>
+        </ul>
       )}
 
       {editing && (
-        <BannerModal
-          initial={editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); load(); }}
-          req={req}
-          toast={toast}
-        />
+        <BannerSheet initial={editing} req={req} toast={toast}
+          onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />
       )}
-    </div>
+    </Page>
   );
 }
 
-function BannerCard({ b, onEdit, onToggle, onDelete }) {
-  const live = isLive(b);
-  const src  = b.image_url || (b.image_base64 ? `data:image/jpeg;base64,${b.image_base64}` : null);
+function BannerCard({ b, showing, busy, onEdit, onToggle, onDelete }) {
+  const src = srcOf(b);
+  const state = stateOf(b);
+  const name = b.title || 'Untitled banner';
+  const badge = {
+    live: showing ? <StatusBadge tone="success">Showing in the app</StatusBadge> : <StatusBadge tone="warning">A newer banner shows instead</StatusBadge>,
+    scheduled: <StatusBadge tone="info">Scheduled</StatusBadge>,
+    ended: <StatusBadge tone="neutral">Ended</StatusBadge>,
+    off: <StatusBadge tone="neutral">Off</StatusBadge>,
+  }[state];
+  const sw = `banner-on-${b.id}`;
 
   return (
-    <div className="card overflow-hidden">
-      {src ? (
-        <div className="aspect-[16/9] w-full bg-zinc-100">
-          <img src={src} alt={b.title || ''} className="h-full w-full object-cover" />
+    <li className="flex flex-col overflow-hidden rounded-lg border border-zinc-200 bg-raised">
+      <button type="button" onClick={onEdit} className="block aspect-[16/9] w-full bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+        aria-label={`Edit ${name}`}>
+        {src
+          ? <img src={src} alt="" className="h-full w-full object-cover" loading="lazy" />
+          : <span className="flex h-full w-full items-center justify-center text-zinc-400"><ImageOff className="h-8 w-8" aria-hidden="true" /></span>}
+      </button>
+      <div className="flex flex-1 flex-col gap-2 p-4">
+        <div className="flex items-start justify-between gap-2">
+          <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink" title={name}>{name}</h2>
+          <Menu label={`Actions for ${name}`} width="w-44" trigger={(p) => (
+            <button {...p} className="btn-icon -mr-1.5 -mt-1" aria-label={`Actions for ${name}`}><MoreHorizontal className="h-4 w-4" /></button>
+          )}>
+            <MenuItem icon={Pencil} onSelect={onEdit}>Edit</MenuItem>
+            <MenuSeparator />
+            <MenuItem icon={Trash2} danger onSelect={onDelete}>Delete</MenuItem>
+          </Menu>
         </div>
-      ) : (
-        <div className="flex aspect-[16/9] w-full items-center justify-center bg-zinc-100 text-zinc-400">
-          <ImageOff className="h-8 w-8" />
-        </div>
-      )}
-      <div className="p-4">
-        <div className="mb-2 flex items-center justify-between gap-2">
-          <h3 className="truncate text-[15px] font-semibold text-ink">
-            {b.title || 'Untitled banner'}
-          </h3>
-          {live ? <Badge variant="green">Live</Badge>
-                : b.is_active ? <Badge variant="amber">Scheduled</Badge>
-                              : <Badge variant="zinc">Paused</Badge>}
-        </div>
-        <div className="space-y-1 text-xs text-zinc-500">
-          {b.link_url && <div>→ {b.link_url}</div>}
-          {b.scheduled_at && <div>Starts: {fmt(b.scheduled_at)}</div>}
-          {b.expires_at && <div>Ends: {fmt(b.expires_at)}</div>}
-        </div>
-        <div className="mt-3 flex items-center gap-1 border-t border-zinc-100 pt-3">
-          <button onClick={onEdit} className="btn-ghost text-xs">
-            <Pencil className="h-3.5 w-3.5" /> Edit
-          </button>
-          <button onClick={onToggle} className="btn-ghost text-xs">
-            <Power className="h-3.5 w-3.5" /> {b.is_active ? 'Pause' : 'Activate'}
-          </button>
-          <button
-            onClick={onDelete}
-            className="ml-auto rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600"
-          >
-            <Trash2 className="h-4 w-4" />
-          </button>
+        <div>{badge}</div>
+        <dl className="space-y-0.5 text-[12px] text-zinc-500">
+          {b.link_url && <div className="truncate"><dt className="inline">Opens </dt><dd className="inline text-zinc-700">{b.link_url}</dd></div>}
+          <div><dt className="inline">Starts </dt><dd className="inline">{b.scheduled_at ? fmtDateTime(b.scheduled_at) : 'as soon as it’s on'}</dd></div>
+          <div><dt className="inline">Ends </dt><dd className="inline">{b.expires_at ? fmtDateTime(b.expires_at) : 'when you turn it off'}</dd></div>
+        </dl>
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-zinc-200 pt-3">
+          <label htmlFor={sw} className="text-[13px] font-medium text-zinc-700">Turned on</label>
+          <Switch id={sw} on={!!b.is_active} busy={busy} onChange={onToggle} />
         </div>
       </div>
-    </div>
-  );
-}
-
-function BannerModal({ initial, onClose, onSaved, req, toast }) {
-  const isEdit = !!initial.id;
-  const [title, setTitle]         = useState(initial.title || '');
-  const [imageUrl, setImageUrl]   = useState(initial.image_url || '');
-  const [imageB64, setImageB64]   = useState(initial.image_base64 || '');
-  const [linkUrl, setLinkUrl]     = useState(initial.link_url || '');
-  const [scheduled, setScheduled] = useState(toLocalInput(initial.scheduled_at));
-  const [expires, setExpires]     = useState(toLocalInput(initial.expires_at));
-  const [isActive, setActive]     = useState(!!initial.is_active);
-  const [saving, setSaving]       = useState(false);
-
-  const onFile = (file) => {
-    if (!file) return;
-    if (file.size > 1.5 * 1024 * 1024) {
-      toast.error('Image too large — keep it under 1.5 MB or use a URL instead.');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const data = String(reader.result || '');
-      const stripped = data.includes(',') ? data.split(',')[1] : data;
-      setImageB64(stripped);
-      setImageUrl('');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const submit = async (e) => {
-    e.preventDefault();
-    if (!imageUrl.trim() && !imageB64) {
-      return toast.error('Provide either an image URL or upload an image.');
-    }
-    setSaving(true);
-    try {
-      const body = {
-        title:        title.trim() || null,
-        image_url:    imageUrl.trim() || null,
-        image_base64: imageUrl.trim() ? null : imageB64 || null,
-        link_url:     linkUrl.trim() || null,
-        scheduled_at: scheduled ? new Date(scheduled).toISOString() : null,
-        expires_at:   expires   ? new Date(expires).toISOString()   : null,
-        is_active:    isActive,
-      };
-      if (isEdit) await req(`/api/admin/banners/${initial.id}`, 'PUT', body);
-      else        await req('/api/admin/banners', 'POST', body);
-      toast.success(isEdit ? 'Banner updated.' : 'Banner created.');
-      onSaved();
-    } catch (err) {
-      toast.error(err.message || 'Save failed.');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title={isEdit ? 'Edit banner' : 'New banner'}
-      sub="Either an image URL or an uploaded file. Active banners auto-pause others."
-      size="lg"
-      footer={
-        <>
-          <button onClick={onClose} className="btn-ghost">Cancel</button>
-          <button onClick={submit} disabled={saving} className="btn-primary">
-            {saving ? 'Saving…' : isEdit ? 'Update' : 'Create'}
-          </button>
-        </>
-      }
-    >
-      <form onSubmit={submit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="sm:col-span-2">
-          <label className="label">Title</label>
-          <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Optional" />
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="label">Image URL</label>
-          <input
-            className="input"
-            value={imageUrl}
-            onChange={(e) => { setImageUrl(e.target.value); setImageB64(''); }}
-            placeholder="https://…"
-          />
-          <p className="mt-1 text-[11px] text-zinc-500">— or — upload below</p>
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="label">Upload image</label>
-          <input
-            type="file"
-            accept="image/*"
-            onChange={(e) => onFile(e.target.files?.[0])}
-            className="block w-full cursor-pointer rounded-lg ring-1 ring-zinc-200 bg-zinc-25 px-3 py-2 text-sm file:mr-3 file:rounded-md file:border-0 file:bg-brand-600 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white hover:file:bg-brand-700"
-          />
-          {imageB64 && !imageUrl && (
-            <div className="mt-2 overflow-hidden rounded-md ring-1 ring-zinc-200">
-              <img src={`data:image/jpeg;base64,${imageB64}`} className="h-24 w-full object-cover" alt="" />
-            </div>
-          )}
-        </div>
-
-        <div className="sm:col-span-2">
-          <label className="label">Click-through URL</label>
-          <input className="input" value={linkUrl} onChange={(e) => setLinkUrl(e.target.value)} placeholder="https://…" />
-        </div>
-
-        <div>
-          <label className="label">Starts at</label>
-          <input
-            type="datetime-local"
-            className="input"
-            value={scheduled}
-            onChange={(e) => setScheduled(e.target.value)}
-          />
-        </div>
-        <div>
-          <label className="label">Ends at</label>
-          <input
-            type="datetime-local"
-            className="input"
-            value={expires}
-            onChange={(e) => setExpires(e.target.value)}
-          />
-        </div>
-
-        <label className="sm:col-span-2 flex items-center gap-2 rounded-lg bg-zinc-25 px-3 py-2 ring-1 ring-zinc-200">
-          <input
-            type="checkbox"
-            checked={isActive}
-            onChange={(e) => setActive(e.target.checked)}
-            className="h-4 w-4 rounded border-zinc-300 text-brand-600 focus:ring-brand-600"
-          />
-          <span className="text-sm font-semibold text-ink">Active</span>
-          <span className="text-xs text-zinc-500">Activating pauses other active banners.</span>
-        </label>
-      </form>
-    </Modal>
+    </li>
   );
 }
 
 function toLocalInput(iso) {
   if (!iso) return '';
   const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) return '';
   const pad = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function Skeleton({ lines = 4 }) {
+function BannerSheet({ initial, req, toast, onClose, onSaved }) {
+  const confirm = useConfirm();
+  const isEdit = !!initial.id;
+  // The admin list leaves link_url out; it's only known for the banner the app shows.
+  const linkUnknown = isEdit && !('link_url' in initial);
+  const start = useMemo(() => ({
+    title: initial.title || '',
+    imageUrl: initial.image_url || '',
+    imageB64: initial.image_url ? '' : (initial.image_base64 || ''),
+    linkUrl: initial.link_url || '',
+    scheduled: toLocalInput(initial.scheduled_at),
+    expires: toLocalInput(initial.expires_at),
+    isActive: isEdit ? !!initial.is_active : true,
+  }), [initial, isEdit]);
+  const [f, setF] = useState(start);
+  const [errors, setErrors] = useState({});
+  const [saving, setSaving] = useState(false);
+  const dirty = JSON.stringify(f) !== JSON.stringify(start);
+  const set = (k) => (e) => setF((s) => ({ ...s, [k]: e.target.value }));
+  const preview = f.imageUrl.trim() || (f.imageB64 ? `data:image/jpeg;base64,${f.imageB64}` : '');
+
+  const close = async () => {
+    if (dirty && !(await confirm({ title: 'Discard your changes?', message: 'The banner changes you made aren’t saved.', confirmLabel: 'Discard', cancelLabel: 'Keep editing' }))) return;
+    onClose();
+  };
+
+  const onFile = (file) => {
+    if (!file) return;
+    if (file.size > MAX_UPLOAD) {
+      setErrors((e) => ({ ...e, image: 'That image is over 1.5 MB. Use a smaller file, or paste an image link instead.' }));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const data = String(reader.result || '');
+      setF((s) => ({ ...s, imageB64: data.includes(',') ? data.split(',')[1] : data, imageUrl: '' }));
+      setErrors((e) => ({ ...e, image: undefined }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const errs = {};
+    if (!f.imageUrl.trim() && !f.imageB64) errs.image = 'Add an image: paste a link or upload a file.';
+    if (f.scheduled && f.expires && new Date(f.expires) <= new Date(f.scheduled)) errs.expires = 'The end has to be after the start.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
+    setSaving(true);
+    try {
+      const body = {
+        title:        f.title.trim() || null,
+        image_url:    f.imageUrl.trim() || null,
+        image_base64: f.imageUrl.trim() ? null : f.imageB64 || null,
+        link_url:     f.linkUrl.trim() || null,
+        scheduled_at: f.scheduled ? new Date(f.scheduled).toISOString() : null,
+        expires_at:   f.expires ? new Date(f.expires).toISOString() : null,
+        is_active:    f.isActive,
+      };
+      if (isEdit) await req(`/api/admin/banners/${initial.id}`, 'PUT', body);
+      else        await req('/api/admin/banners', 'POST', body);
+      toast.success(isEdit ? 'Banner saved.' : 'Banner added.');
+      onSaved();
+    } catch (err) {
+      toast.error(err.message || 'The banner could not be saved. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const err = (k) => errors[k] && <p id={`bn-${k}-err`} className="mt-1.5 text-[12px] text-red-700">{errors[k]}</p>;
+
   return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-3 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
-    </div>
+    <Sheet open onClose={close} size="lg" title={isEdit ? 'Edit banner' : 'New banner'}
+      sub="A wide image, about 16:9, shown on the app’s home and library screens."
+      footer={(
+        <>
+          <button type="button" onClick={close} className="btn-ghost">Cancel</button>
+          <button type="submit" form="banner-form" disabled={saving || (isEdit && !dirty)} className="btn-primary">
+            {saving ? 'Saving…' : isEdit ? 'Save banner' : 'Add banner'}
+          </button>
+        </>
+      )}>
+      <form id="banner-form" onSubmit={submit} noValidate className="space-y-5">
+        <div>
+          <label htmlFor="bn-title" className="label">Title (optional)</label>
+          <input id="bn-title" className="input" value={f.title} onChange={set('title')} data-autofocus
+            placeholder="For example: Easter Sunday School offer" aria-describedby="bn-title-hint" />
+          <p id="bn-title-hint" className="mt-1.5 text-[12px] text-zinc-500">For you to tell banners apart here.</p>
+        </div>
+
+        <fieldset className="space-y-3" aria-describedby={errors.image ? 'bn-image-err' : undefined}>
+          <legend className="label">Image</legend>
+          <div className="overflow-hidden rounded-md border border-zinc-200 bg-zinc-100">
+            {preview
+              ? <img src={preview} alt="Banner preview" className="aspect-[16/9] w-full object-cover" />
+              : <div className="flex h-24 w-full items-center justify-center text-[13px] text-zinc-500">No image yet</div>}
+          </div>
+          <div>
+            <label htmlFor="bn-url" className="text-[13px] text-zinc-600">Image link</label>
+            <input id="bn-url" className="input mt-1" type="url" value={f.imageUrl} placeholder="https://…" spellCheck={false}
+              onChange={(e) => { setF((s) => ({ ...s, imageUrl: e.target.value, imageB64: e.target.value ? '' : s.imageB64 })); }} />
+          </div>
+          <div>
+            <label htmlFor="bn-file" className="text-[13px] text-zinc-600">Or upload a file (up to 1.5 MB)</label>
+            <input id="bn-file" type="file" accept="image/*" onChange={(e) => onFile(e.target.files?.[0])}
+              className="mt-1 block w-full cursor-pointer rounded-md border border-zinc-200 bg-surface px-3 py-2 text-[13px] text-zinc-600 file:mr-3 file:rounded file:border-0 file:bg-zinc-200 file:px-2.5 file:py-1 file:text-[13px] file:font-medium file:text-ink hover:file:bg-zinc-300" />
+          </div>
+          {err('image')}
+        </fieldset>
+
+        <div>
+          <label htmlFor="bn-link" className="label">Opens when tapped (optional)</label>
+          <input id="bn-link" className="input" type="url" value={f.linkUrl} onChange={set('linkUrl')} placeholder="https://…" spellCheck={false}
+            aria-describedby={linkUnknown ? 'bn-link-hint' : undefined} />
+          {linkUnknown && (
+            <p id="bn-link-hint" className="mt-1.5 text-[12px] text-amber-700">
+              The server doesn’t send back the saved link for banners the app isn’t showing. If this banner has one, enter it again or saving removes it.
+            </p>
+          )}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="bn-start" className="label">Starts (optional)</label>
+            <input id="bn-start" type="datetime-local" className="input" value={f.scheduled} onChange={set('scheduled')} />
+          </div>
+          <div>
+            <label htmlFor="bn-end" className="label">Ends (optional)</label>
+            <input id="bn-end" type="datetime-local" className="input" value={f.expires} onChange={set('expires')}
+              aria-invalid={!!errors.expires} aria-describedby={errors.expires ? 'bn-expires-err' : undefined} />
+            {err('expires')}
+          </div>
+        </div>
+
+        <SwitchRow id="bn-active" label="Turned on" on={f.isActive} onChange={(v) => setF((s) => ({ ...s, isActive: v }))}>
+          The app shows the newest banner that is on and within its dates.
+        </SwitchRow>
+      </form>
+    </Sheet>
   );
 }

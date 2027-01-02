@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Trash2, RefreshCcw, Quote, Search } from 'lucide-react';
+import { Plus, Trash2, Quote } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Modal from '../components/Modal.jsx';
-import Badge from '../components/Badge.jsx';
+import DataTable from '../components/ui/DataTable.jsx';
+import { Page } from '../components/ui/PageHeader.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import { SundaySchoolHeader } from '../components/SundaySchool.jsx';
 
 export default function BibleVerses() {
   const { api, key } = useAuth();
   const req   = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
 
   const [rows, setRows]       = useState([]);
   const [loading, setLoading] = useState(true);
-  const [q, setQ]             = useState('');
+  const [error, setError]     = useState('');
   const [adding, setAdding]   = useState(false);
 
   const load = useCallback(async () => {
@@ -21,106 +25,48 @@ export default function BibleVerses() {
     try {
       const data = await req('/api/admin/bible-verses');
       setRows(Array.isArray(data) ? data : []);
+      setError('');
     } catch (e) {
-      toast.error(e.message || 'Failed to load verses.');
+      setError(e.message || 'The verses could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
+  }, [req]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter(
-      (r) => r.reference?.toLowerCase().includes(term) || r.text?.toLowerCase().includes(term),
-    );
-  }, [rows, q]);
-
   const onDelete = async (v) => {
-    if (!confirm(`Remove "${v.reference}"?`)) return;
+    const ok = await confirm({ title: `Remove ${v.reference}?`, message: 'The app fetches the verse again the next time a lesson needs it.', confirmLabel: 'Remove verse' });
+    if (!ok) return;
     try {
       await req(`/api/admin/bible-verses/${v.id}`, 'DELETE');
-      toast.success('Verse removed.');
+      toast.success(`${v.reference} removed.`);
       load();
     } catch (e) {
-      toast.error(e.message || 'Delete failed.');
+      toast.error(e.message || 'The verse could not be removed.');
     }
   };
 
+  const columns = [
+    { id: 'ref', header: 'Reference', hideable: false, sortValue: (v) => v.reference,
+      cell: (v) => <span className="whitespace-nowrap font-medium text-ink">{v.reference}</span> },
+    { id: 'text', header: 'Text', hideable: false, cell: (v) => <p className="line-clamp-2 max-w-2xl leading-relaxed">{v.text}</p> },
+    { id: 'version', header: 'Version', hideBelow: 'sm', sortValue: (v) => v.version || 'KJV',
+      cell: (v) => <span className="font-mono text-[12px] text-zinc-500">{v.version || 'KJV'}</span> },
+  ];
+
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Content</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Bible verses</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Cached lookups so the app never has to fetch from an external Bible API.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={load} className="btn-ghost" disabled={loading}>
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Refresh
-          </button>
-          <button onClick={() => setAdding(true)} className="btn-primary">
-            <Plus className="h-4 w-4" /> Add verse
-          </button>
-        </div>
-      </div>
+    <Page>
+      <SundaySchoolHeader title="Bible verses"
+        description="Verses saved here are served straight to the app, without asking an outside Bible service."
+        actions={<button type="button" onClick={() => setAdding(true)} className="btn-primary"><Plus className="h-4 w-4" /> Add verse</button>} />
 
-      <div className="mb-4 flex items-center gap-3">
-        <div className="relative max-w-sm flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search reference or text…"
-            className="w-full rounded-lg ring-1 ring-zinc-200 bg-white pl-8 pr-3 py-2 text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
-          />
-        </div>
-        <span className="text-xs text-zinc-500">{filtered.length} of {rows.length}</span>
-      </div>
-
-      <div className="card overflow-hidden">
-        {loading ? (
-          <div className="p-6"><Skeleton lines={6} /></div>
-        ) : filtered.length === 0 ? (
-          <div className="py-16 text-center">
-            <Quote className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">
-              {rows.length === 0 ? 'No verses yet' : 'No verses match your search'}
-            </div>
-            {rows.length === 0 && (
-              <button onClick={() => setAdding(true)} className="btn-primary mt-4">
-                <Plus className="h-4 w-4" /> Add the first verse
-              </button>
-            )}
-          </div>
-        ) : (
-          <ul className="divide-y divide-zinc-100">
-            {filtered.map((v) => (
-              <li key={v.id} className="flex items-start gap-4 px-5 py-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-ink">{v.reference}</span>
-                    <Badge variant="zinc">{v.version || 'KJV'}</Badge>
-                  </div>
-                  <p className="mt-1 text-sm leading-relaxed text-zinc-700">{v.text}</p>
-                </div>
-                <button
-                  onClick={() => onDelete(v)}
-                  className="shrink-0 rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600"
-                  title="Remove"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      <DataTable label="Bible verses" columns={columns} rows={rows} loading={loading} error={error} onRetry={load}
+        searchText={(v) => `${v.reference} ${v.text}`} searchPlaceholder="Search verses" storageKey="verses"
+        initialSort={{ id: 'ref', dir: 'asc' }} pageSize={50}
+        rowActions={(v) => [{ label: 'Remove', icon: Trash2, danger: true, onSelect: () => onDelete(v) }]}
+        empty={{ icon: Quote, title: 'No verses saved yet', description: 'Add a verse so lessons can show it without a network lookup.',
+          action: <button type="button" onClick={() => setAdding(true)} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> Add verse</button> }} />
 
       {adding && (
         <VerseModal
@@ -130,7 +76,7 @@ export default function BibleVerses() {
           toast={toast}
         />
       )}
-    </div>
+    </Page>
   );
 }
 
@@ -143,7 +89,7 @@ function VerseModal({ onClose, onSaved, req, toast }) {
   const submit = async (e) => {
     e.preventDefault();
     if (!reference.trim() || !text.trim()) {
-      return toast.error('Reference and text are required.');
+      return toast.error('Add the reference and the verse text.');
     }
     setSaving(true);
     try {
@@ -155,7 +101,7 @@ function VerseModal({ onClose, onSaved, req, toast }) {
       toast.success('Verse added.');
       onSaved();
     } catch (err) {
-      toast.error(err.message || 'Save failed.');
+      toast.error(err.message || 'The verse could not be saved.');
     } finally {
       setSaving(false);
     }
@@ -165,8 +111,8 @@ function VerseModal({ onClose, onSaved, req, toast }) {
     <Modal
       open
       onClose={onClose}
-      title="Add Bible verse"
-      sub="The same reference + version overwrites any existing cache row."
+      title="Add a Bible verse"
+      sub="Saving a reference that is already here replaces its text."
       size="md"
       footer={
         <>
@@ -179,8 +125,8 @@ function VerseModal({ onClose, onSaved, req, toast }) {
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div>
-          <label className="label">Reference</label>
-          <input
+          <label htmlFor="bible-verses-reference" className="label">Reference</label>
+          <input id="bible-verses-reference"
             className="input"
             value={reference}
             onChange={(e) => setRef(e.target.value)}
@@ -188,8 +134,8 @@ function VerseModal({ onClose, onSaved, req, toast }) {
           />
         </div>
         <div>
-          <label className="label">Version</label>
-          <input
+          <label htmlFor="bible-verses-version" className="label">Version</label>
+          <input id="bible-verses-version"
             className="input"
             value={version}
             onChange={(e) => setVersion(e.target.value)}
@@ -197,8 +143,8 @@ function VerseModal({ onClose, onSaved, req, toast }) {
           />
         </div>
         <div>
-          <label className="label">Verse text</label>
-          <textarea
+          <label htmlFor="bible-verses-verse-text" className="label">Verse text</label>
+          <textarea id="bible-verses-verse-text"
             className="input min-h-[120px]"
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -207,15 +153,5 @@ function VerseModal({ onClose, onSaved, req, toast }) {
         </div>
       </form>
     </Modal>
-  );
-}
-
-function Skeleton({ lines = 4 }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-3 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
-    </div>
   );
 }

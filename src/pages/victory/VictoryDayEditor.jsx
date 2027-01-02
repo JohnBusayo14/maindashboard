@@ -12,15 +12,18 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
-  ArrowLeft, Save, ChevronLeft, ChevronRight, GripVertical, Plus, Trash2,
-  CheckCircle2, BookOpen, CalendarDays, Sparkles, Copy, AlertCircle, ArrowRight,
+  Save, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Plus, Trash2,
+  CheckCircle2, BookOpen, Copy, AlertCircle, ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
-import Badge from '../../components/Badge.jsx';
+import PageHeader, { Page } from '../../components/ui/PageHeader.jsx';
+import { useConfirm } from '../../components/ui/ConfirmDialog.jsx';
+import { useCrumb } from '../../components/ui/Breadcrumbs.jsx';
+import { fmtDate } from '../../components/ui/format.js';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
 import { loadDays, loadDay, saveDay, loadMeta } from './victoryData.js';
 
@@ -36,6 +39,7 @@ export default function VictoryDayEditor() {
   const toast  = useToast();
   const { api, key } = useAuth();
   const req    = useMemo(() => makeReq(api, key), [api, key]);
+  const confirm = useConfirm();
 
   // Load the day list + the book id (needed for save) once, then resolve
   // which day to render based on the URL param.
@@ -45,7 +49,10 @@ export default function VictoryDayEditor() {
   const [form, setForm]   = useState(BLANK);
   const [dirty, setDirty] = useState(false);
 
-  const dayNum = Math.max(1, Math.min(allDays.length || 30, Number(dayId) || 1));
+  // A number past the last day is a new day: the form starts empty.
+  const dayNum = Math.max(1, Number(dayId) || 1);
+  const isNew = !loading && !allDays.some((d) => d.day === dayNum);
+  useCrumb(`Day ${dayNum}`);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,8 +80,8 @@ export default function VictoryDayEditor() {
   // instantly, then refetch the full body in the background for message +
   // prayer_points + intercession.
   useEffect(() => {
-    if (!allDays.length) return;
-    const lite = allDays.find((d) => d.day === dayNum) || allDays[0] || BLANK;
+    if (loading) return;
+    const lite = allDays.find((d) => d.day === dayNum) || { ...BLANK, day: dayNum };
     setForm({
       day:           lite.day,
       date:          lite.date || '',
@@ -89,6 +96,7 @@ export default function VictoryDayEditor() {
                        : {},
     });
     setDirty(false);
+    if (!allDays.some((d) => d.day === dayNum)) return;   // new: nothing to fetch
 
     loadDay(req, lite.day).then((full) => {
       // Only overwrite if the user hasn't started editing in the meantime.
@@ -104,7 +112,8 @@ export default function VictoryDayEditor() {
                          : prev.translations,
       } : prev);
     }).catch(() => { /* keep the lightweight values */ });
-  }, [allDays, dayNum, req]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allDays, dayNum, req, loading]);
 
   const set = (k) => (e) => {
     const v = e?.target?.type === 'checkbox' ? e.target.checked : (e?.target?.value ?? e);
@@ -139,8 +148,8 @@ export default function VictoryDayEditor() {
   // `andThen` lets callers chain a follow-up action (e.g. navigate to next
   // day) after a successful save without showing an "unsaved changes" prompt.
   const save = useCallback(async (andThen) => {
-    if (!form.focus.trim()) { toast.error('Focus is required.'); return false; }
-    if (!bookId)            { toast.error('Book not loaded yet — try again in a moment.'); return false; }
+    if (!form.focus.trim()) { toast.error('Give the day a focus before saving.'); return false; }
+    if (!bookId)            { toast.error('The book hasn’t loaded yet. Try again in a moment.'); return false; }
     try {
       await saveDay(req, bookId, {
         ...form,
@@ -152,30 +161,30 @@ export default function VictoryDayEditor() {
       if (typeof andThen === 'function') andThen();
       return true;
     } catch (e) {
-      toast.error(e.message || 'Save failed.');
+      toast.error(e.message || `Day ${form.day} could not be saved.`);
       return false;
     }
   }, [form, bookId, req, toast]);
 
-  const goTo = useCallback((delta) => {
-    if (dirty && !window.confirm('Discard unsaved changes?')) return;
-    const next = Math.max(1, Math.min(allDays.length, form.day + delta));
-    nav(`/victory/day/${next}`);
-  }, [dirty, allDays.length, form.day, nav]);
+  const goTo = useCallback(async (delta) => {
+    if (dirty && !(await confirm({ title: `Leave Day ${form.day} without saving?`, message: 'Your changes to this day are lost.', confirmLabel: 'Discard changes', cancelLabel: 'Keep editing' }))) return;
+    const next = Math.max(1, Math.min(Math.max(allDays.length, form.day), form.day + delta));
+    nav(`/prayer-bulletin/day/${next}`);
+  }, [dirty, allDays.length, form.day, nav, confirm]);
 
   // "Save & next" — saves the current day then advances. Keeps content
   // editors in the flow without juggling two buttons + the dirty-prompt.
   const saveAndNext = useCallback(() => {
     if (form.day >= allDays.length) { save(); return; }
-    save(() => nav(`/victory/day/${form.day + 1}`));
+    save(() => nav(`/prayer-bulletin/day/${form.day + 1}`));
   }, [save, nav, form.day, allDays.length]);
 
   // Copy the previous day's body into this one — useful when consecutive days
   // share a focus / prayer structure and you just want to tweak rather than
   // start from scratch. Doesn't touch the day number or date.
   const duplicateFromPrev = useCallback(async () => {
-    if (form.day <= 1) { toast.error('No previous day to copy from.'); return; }
-    if (dirty && !window.confirm('Overwrite current edits with previous day?')) return;
+    if (form.day <= 1) { toast.error('Day 1 has no day before it to copy.'); return; }
+    if (!(await confirm({ title: `Copy Day ${form.day - 1} into Day ${form.day}?`, message: 'The focus, scripture, message, prayer points and intercession here are replaced. Nothing is saved until you press Save.', confirmLabel: 'Copy it in', danger: false }))) return;
     try {
       const prev = await loadDay(req, form.day - 1);
       if (!prev) return toast.error('Previous day not found.');
@@ -188,11 +197,11 @@ export default function VictoryDayEditor() {
         intercession:  prev.intercession || '',
       }));
       setDirty(true);
-      toast.success(`Copied content from Day ${form.day - 1}. Don't forget to save.`);
+      toast.success(`Copied Day ${form.day - 1}. Press Save to keep it.`);
     } catch (e) {
       toast.error(e.message || 'Copy failed.');
     }
-  }, [form.day, dirty, req, toast]);
+  }, [form.day, req, toast, confirm]);
 
   // Keyboard shortcuts:
   //   Ctrl/⌘ + S         → save
@@ -230,66 +239,40 @@ export default function VictoryDayEditor() {
   }, [form]);
 
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      {/* ── HEADER + BREADCRUMB ────────────────────────────────────────────── */}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Link to="/victory" className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-brand-600 hover:text-brand-700">
-            <ArrowLeft className="h-3 w-3" /> Prayer Bulletin
-          </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">
-            Day {form.day} editor
-          </h1>
-          <p className="mt-1 max-w-xl text-sm text-zinc-500">
-            Edit the focus, scripture, inspirational message, prayer points and intercession
-            shown to users on the mobile app for {form.date || `Day ${form.day}`}.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={duplicateFromPrev} disabled={form.day === 1}
-                  title="Copy focus / scripture / message / prayer points from Day N-1"
-                  className="btn-ghost">
-            <Copy className="h-3.5 w-3.5" /> Copy prev
+    <Page>
+      <PageHeader title={isNew ? `New day: Day ${form.day}` : `Day ${form.day}`}
+        description={form.date ? fmtDate(form.date) : 'Victory Month Prayer Bulletin'}
+        actions={<>
+          <div className="flex items-center" role="group" aria-label="Move between days">
+            <button type="button" onClick={() => goTo(-1)} disabled={form.day === 1} className="btn-ghost rounded-r-none px-2.5" aria-label="Previous day" title="Previous day (Ctrl+Shift+←)">
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={() => goTo(1)} disabled={form.day >= allDays.length} className="btn-ghost -ml-px rounded-l-none px-2.5" aria-label="Next day" title="Next day">
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <button type="button" onClick={duplicateFromPrev} disabled={form.day === 1} className="btn-ghost" title={`Copy Day ${form.day - 1} into this day`}>
+            <Copy className="h-3.5 w-3.5" /> Copy previous day
           </button>
-          <button onClick={() => goTo(-1)} disabled={form.day === 1} className="btn-ghost"
-                  title="Previous day (Ctrl+Shift+←)">
-            <ChevronLeft className="h-3.5 w-3.5" /> Prev
-          </button>
-          <button onClick={() => goTo(1)} disabled={form.day === allDays.length} className="btn-ghost"
-                  title="Next day">
-            Next <ChevronRight className="h-3.5 w-3.5" />
-          </button>
-          <button onClick={() => save()} disabled={!dirty} className="btn-ghost"
-                  title="Save (Ctrl+S)">
+          <button type="button" onClick={() => save()} disabled={!dirty} className="btn-ghost" title="Save (Ctrl+S)">
             <Save className="h-3.5 w-3.5" /> {dirty ? 'Save' : 'Saved'}
           </button>
-          <button onClick={saveAndNext} disabled={!dirty && form.day === allDays.length}
-                  className="btn-primary"
-                  title="Save current day and go to the next (Ctrl+Shift+→)">
-            Save & next <ArrowRight className="h-3.5 w-3.5" />
+          <button type="button" onClick={saveAndNext} disabled={!dirty && form.day >= allDays.length} className="btn-primary" title="Save and open the next day (Ctrl+Shift+→)">
+            Save and next <ArrowRight className="h-3.5 w-3.5" />
           </button>
-        </div>
-      </div>
-
-      {/* ── KEYBOARD SHORTCUT HINT ─────────────────────────────────────────── */}
-      <div className="mb-4 inline-flex items-center gap-2 rounded-md bg-zinc-50 px-3 py-1.5 text-[11.5px] text-zinc-600 ring-1 ring-zinc-200">
-        <Sparkles className="h-3 w-3 text-brand-600" />
-        Shortcuts:
-        <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] ring-1 ring-zinc-200">Ctrl+S</kbd> save
-        <span className="text-zinc-300">·</span>
-        <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] ring-1 ring-zinc-200">Ctrl+Shift+→</kbd> save &amp; next
-        <span className="text-zinc-300">·</span>
-        <kbd className="rounded bg-white px-1.5 py-0.5 font-mono text-[10px] ring-1 ring-zinc-200">Ctrl+Shift+←</kbd> prev
-      </div>
+        </>}>
+        <p className="text-[12px] text-zinc-500">
+          Shortcuts: <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">S</kbd> saves · <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Shift</kbd> <kbd className="kbd">→</kbd> saves and opens the next day · <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Shift</kbd> <kbd className="kbd">←</kbd> goes back
+        </p>
+      </PageHeader>
 
       {/* ── MISSING-FIELDS BANNER ──────────────────────────────────────────── */}
       {missing.length > 0 && (
-        <div className="mb-4 flex items-start gap-3 rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-200">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <div className="text-[12.5px] text-amber-900">
-            <span className="font-bold">This day is incomplete.</span>{' '}
-            Missing: <span className="font-semibold">{missing.join(' · ')}</span>.
-            Users will see a partial entry until these are filled in.
+        <div className="mb-5 flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
+          <div className="text-[13px] text-amber-900">
+            <span className="font-medium">Still to write:</span> {missing.join(', ')}.
+            Until then the app shows this day without them.
           </div>
         </div>
       )}
@@ -304,26 +287,18 @@ export default function VictoryDayEditor() {
             <SectionHead title="Day basics" hint="Headline shown across the mobile app." />
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="label">Focus *</label>
-                <input className="input" value={form.focus} onChange={set('focus')}
+                <label htmlFor="victory-day--focus" className="label">Focus</label>
+                <input id="victory-day--focus" className="input" value={form.focus} onChange={set('focus')}
                        placeholder="Personal Revival — Make Me an Agent of True Revival" />
               </div>
               <div>
-                <label className="label">Scripture reference</label>
-                <input className="input" value={form.scripture} onChange={set('scripture')}
+                <label htmlFor="victory-day--scripture-reference" className="label">Scripture reference</label>
+                <input id="victory-day--scripture-reference" className="input" value={form.scripture} onChange={set('scripture')}
                        placeholder="John 9:4-5; Romans 13:11-14" />
               </div>
               <div>
-                <label className="label">Display date</label>
-                <input className="input" value={form.date} onChange={set('date')}
-                       placeholder="Sunday, January 4, 2026" />
-              </div>
-              <div className="sm:col-span-2 flex items-center gap-3">
-                <label className="inline-flex items-center gap-2 text-sm text-ink">
-                  <input type="checkbox" checked={form.published} onChange={set('published')} className="h-4 w-4 accent-brand-600" />
-                  <span className="font-semibold">Published</span>
-                  <span className="text-zinc-500"> — visible in the mobile app</span>
-                </label>
+                <label htmlFor="victory-day--date" className="label">Date</label>
+                <input id="victory-day--date" type="date" className="input" value={form.date} onChange={set('date')} />
               </div>
             </div>
           </section>
@@ -332,7 +307,7 @@ export default function VictoryDayEditor() {
           <section className="card p-5">
             <SectionHead
               title="Inspirational message"
-              hint={`${form.message.length} characters · markdown is rendered as plain paragraphs on mobile.`}
+              hint={`${form.message.length} characters. The app shows it as plain paragraphs.`}
             />
             <textarea
               className="input min-h-[180px] leading-relaxed"
@@ -348,14 +323,14 @@ export default function VictoryDayEditor() {
               title="Prayer points"
               hint={`${form.prayer_points.length} ${form.prayer_points.length === 1 ? 'point' : 'points'} · numbered automatically on mobile.`}
               right={
-                <button onClick={addPoint} className="btn-soft text-xs">
+                <button type="button" onClick={addPoint} className="btn-ghost btn-sm">
                   <Plus className="h-3.5 w-3.5" /> Add point
                 </button>
               }
             />
             {form.prayer_points.length === 0 ? (
-              <div className="rounded-lg bg-zinc-50 py-6 text-center text-sm text-zinc-500">
-                No prayer points yet. Click <span className="font-semibold">Add point</span> to start.
+              <div className="rounded-md border border-dashed border-zinc-200 py-6 text-center text-[13px] text-zinc-500">
+                No prayer points yet. Add the first one.
               </div>
             ) : (
               <div className="flex flex-col gap-2">
@@ -392,7 +367,7 @@ export default function VictoryDayEditor() {
           <section className="card p-5">
             <SectionHead
               title="Translations"
-              hint="Add Yorùbá / Igbo / Hausa versions of any field. Members reading in those languages will see your translation; missing fields fall back to English."
+              hint="This day in other languages. An empty field shows the English text."
             />
             <TranslationFields
               fields={[
@@ -415,13 +390,13 @@ export default function VictoryDayEditor() {
           </section>
 
           {/* Sticky save bar */}
-          <div className="sticky bottom-4 z-10 flex items-center justify-between rounded-xl bg-white/95 px-4 py-3 ring-1 ring-zinc-200 shadow-card backdrop-blur">
-            <div className="text-[12.5px] font-semibold text-zinc-600">
+          <div className="sticky bottom-4 z-10 flex items-center justify-between rounded-lg border border-zinc-200 bg-raised/95 px-4 py-3 shadow-overlay backdrop-blur">
+            <div className="text-[13px] text-zinc-600" aria-live="polite">
               {dirty
-                ? <span className="text-amber-700">● Unsaved changes</span>
-                : <span className="text-emerald-700 inline-flex items-center gap-1"><CheckCircle2 className="h-3.5 w-3.5" /> All changes saved</span>}
+                ? <span className="font-medium text-amber-700">Unsaved changes</span>
+                : <span className="inline-flex items-center gap-1 text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> All changes saved</span>}
             </div>
-            <button onClick={save} disabled={!dirty} className="btn-primary">
+            <button type="button" onClick={() => save()} disabled={!dirty} className="btn-primary">
               <Save className="h-4 w-4" /> {dirty ? 'Save day' : 'Saved'}
             </button>
           </div>
@@ -430,17 +405,17 @@ export default function VictoryDayEditor() {
         {/* ── LIVE PREVIEW (col-span 1) ───────────────────────────────────── */}
         <aside className="space-y-4">
           <div className="card overflow-hidden p-0">
-            <div className="bg-gradient-to-br from-brand-600 to-indigo-700 p-4 text-white">
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-white/80">
-                DAY {form.day} OF {allDays.length}
+            <div className="bg-brand-600 p-4 text-[#fff]">
+              <div className="text-[12px] font-medium text-[#fff]/80">
+                Day {form.day} of {Math.max(allDays.length, form.day)}
               </div>
-              <div className="mt-1 text-sm font-semibold text-white/90">{form.date || '—'}</div>
+              <div className="mt-1 text-sm font-semibold">{form.date ? fmtDate(form.date) : '—'}</div>
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">Focus</div>
+                <div className="text-[12px] font-medium text-brand-600">Focus</div>
                 <div className="mt-1 text-[17px] font-bold leading-tight text-ink">
-                  {form.focus || <span className="text-zinc-400">— Untitled —</span>}
+                  {form.focus || <span className="text-zinc-400">No focus yet</span>}
                 </div>
               </div>
               {form.scripture && (
@@ -455,7 +430,7 @@ export default function VictoryDayEditor() {
               )}
               {form.prayer_points.filter((p) => p.trim()).length > 0 && (
                 <div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-brand-600">Prayer Points</div>
+                  <div className="text-[12px] font-medium text-brand-600">Prayer Points</div>
                   <ul className="mt-2 space-y-1.5 text-[13px] leading-snug text-zinc-700">
                     {form.prayer_points.filter((p) => p.trim()).slice(0, 4).map((p, i) => (
                       <li key={i} className="flex items-start gap-2">
@@ -471,28 +446,19 @@ export default function VictoryDayEditor() {
               )}
               {form.intercession && (
                 <div className="rounded-lg bg-indigo-50 p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-indigo-700">★ Focus prayer</div>
+                  <div className="text-[12px] font-medium text-indigo-700">★ Focus prayer</div>
                   <div className="mt-1 text-[13px] leading-relaxed text-indigo-900 line-clamp-4">{form.intercession}</div>
                 </div>
               )}
             </div>
             <div className="border-t border-zinc-100 bg-zinc-25 px-5 py-2.5 text-[11px] font-semibold text-zinc-500">
-              Live preview · how this day will look on the GOFAMINT mobile app
+              Preview: roughly how the day looks in the app
             </div>
           </div>
 
-          {/* Quick stats */}
-          <div className="card p-4">
-            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-zinc-500">Quick stats</div>
-            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-              <Mini accent="#1A56DB" value={form.prayer_points.filter((p) => p.trim()).length} label="Points" />
-              <Mini accent="#10B981" value={form.message ? '✓' : '—'} label="Message" />
-              <Mini accent="#F59E0B" value={form.published ? 'Live' : 'Draft'} label="Status" />
-            </div>
-          </div>
         </aside>
       </div>
-    </div>
+    </Page>
   );
 }
 
@@ -511,33 +477,25 @@ function SectionHead({ title, hint, right }) {
 
 function PrayerRow({ index, value, onChange, onUp, onDown, onRemove }) {
   return (
-    <div className="group flex items-start gap-2 rounded-lg ring-1 ring-zinc-200 bg-white p-2.5 transition focus-within:ring-brand-600/40">
+    <div className="group flex items-start gap-2 rounded-md border border-zinc-200 bg-raised p-2.5 transition focus-within:border-brand-500">
       <div className="flex flex-col items-center gap-1 pt-1.5">
-        <button onClick={onUp} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100" title="Move up">▲</button>
+        <button type="button" onClick={onUp} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label={`Move point ${index} up`}><ChevronUp className="h-3.5 w-3.5" /></button>
         <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-50 text-[11.5px] font-bold text-brand-700 tabular">
           {index}
         </span>
-        <button onClick={onDown} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100" title="Move down">▼</button>
+        <button type="button" onClick={onDown} className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label={`Move point ${index} down`}><ChevronDown className="h-3.5 w-3.5" /></button>
       </div>
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
         rows={2}
+        aria-label={`Prayer point ${index}`}
         className="flex-1 resize-none bg-transparent px-1 py-1 text-sm text-ink placeholder:text-zinc-400 focus:outline-none"
         placeholder="Father, …"
       />
-      <button onClick={onRemove} className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600" title="Remove">
+      <button type="button" onClick={onRemove} className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remove point ${index}`}>
         <Trash2 className="h-4 w-4" />
       </button>
-    </div>
-  );
-}
-
-function Mini({ accent, label, value }) {
-  return (
-    <div className="rounded-lg bg-zinc-50 py-2">
-      <div className="text-[18px] font-extrabold tabular" style={{ color: accent }}>{value}</div>
-      <div className="text-[9.5px] font-bold uppercase tracking-[0.12em] text-zinc-500">{label}</div>
     </div>
   );
 }

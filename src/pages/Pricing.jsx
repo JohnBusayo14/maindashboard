@@ -1,252 +1,192 @@
+// pages/Pricing.jsx
+// ─────────────────────────────────────────────────────────────────────────────
+// Money › Pricing: one settings card per price. Each Sunday School age group
+// and each book has its own price; Premium only removes ads. Plan ids the
+// dashboard doesn't know still get a card (a new book_* row on the server
+// needs no dashboard change).
+// Backend: GET /api/subscription/plans, PUT /api/admin/subscription/plans/:id
+// { price_kobo ≥ 100, days 1–3650, price_usd_cents }. Without a dollar price
+// of at least 50¢ the server refuses Stripe checkout for that plan.
+// ─────────────────────────────────────────────────────────────────────────────
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DollarSign, BookOpen, RefreshCcw, Save } from 'lucide-react';
+import { Tags } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
+import PageHeader, { Page } from '../components/ui/PageHeader.jsx';
+import SettingsCard from '../components/ui/SettingsCard.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import { fmtDate } from '../components/ui/format.js';
 
-// Known plan metadata. Plan IDs that the backend returns but aren't in this
-// map still render via the generic fallback in metaFor() — so adding a new
-// book SKU on the server doesn't require touching the dashboard.
+const SS_NOTE = (g) => `Opens the ${g} age group in the app for the number of days below.`;
 const PLAN_META = {
-  all:    { label: 'Gospelar Premium — remove ads', tag: 'PREMIUM', accent: 'from-violet-50 to-white', pill: 'text-violet-700 bg-violet-50', sub: 'Only removes ads. It does NOT unlock books or Sunday School — those are bought separately, at the prices below.' },
-  ss_children: { label: 'Sunday School — Children', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Children age group in the app (for the number of days below).' },
-  ss_intermediate: { label: 'Sunday School — Intermediate', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Intermediate age group in the app (for the number of days below).' },
-  ss_youth: { label: 'Sunday School — Youth', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Youth age group in the app (for the number of days below).' },
-  ss_adult: { label: 'Sunday School — Adult', tag: 'SUNDAY SCHOOL', accent: 'from-brand-50 to-white', pill: 'text-brand-700 bg-brand-50', sub: 'One-time price to unlock the Adult age group in the app (for the number of days below).' },
-  book_victory_month_prayer: { label: 'Prayer Bulletin', tag: 'BOOK', accent: 'from-amber-50 to-white', pill: 'text-amber-700 bg-amber-50', sub: 'One-time price to unlock the Prayer Bulletin in the app.' },
-  book_teacher_manual:       { label: "Teacher's Guide", tag: 'BOOK', accent: 'from-emerald-50 to-white', pill: 'text-emerald-700 bg-emerald-50', sub: "One-time price for the Teacher's Guide. Takes effect once the guide is released in the app." },
-  single: { label: 'Sunday School — old single price', tag: 'LEGACY', accent: 'from-zinc-50 to-white', pill: 'text-zinc-700 bg-zinc-100', sub: 'Old one-price-for-all-groups. Only used if an age group has no price of its own above.' },
+  all:             { label: 'Gospelar Premium', group: 'premium', sub: 'Only removes ads. It doesn’t open books or Sunday School: those are priced on their own below.' },
+  ss_children:     { label: 'Children', group: 'ss', sub: SS_NOTE('Children') },
+  ss_intermediate: { label: 'Intermediate', group: 'ss', sub: SS_NOTE('Intermediate') },
+  ss_youth:        { label: 'Youth', group: 'ss', sub: SS_NOTE('Youth') },
+  ss_adult:        { label: 'Adult', group: 'ss', sub: SS_NOTE('Adult') },
+  book_victory_month_prayer: { label: 'Prayer Bulletin', group: 'books', sub: 'Opens the Prayer Bulletin in the app.' },
+  book_teacher_manual:       { label: 'Teacher’s Guide', group: 'books', sub: 'Opens the Teacher’s Guide once it is released in the app.' },
+  single: { label: 'Old single Sunday School price', group: 'other', sub: 'Used only for an age group that has no price of its own above.' },
 };
 
-// Fallback for unknown plan IDs (so a new book_* row on the server still
-// renders without code changes). Prettifies the id into a title — e.g.,
-// 'book_fasting_guide' → 'Book · Fasting Guide'.
+// 'book_fasting_guide' → 'Fasting Guide'
 function metaFor(id) {
   if (PLAN_META[id]) return PLAN_META[id];
   const isBook = id?.startsWith('book_');
-  const pretty = (id || '')
-    .replace(/^book_/, '')
-    .split('_').filter(Boolean)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(' ');
-  return {
-    label: isBook ? pretty : id,
-    tag:   isBook ? 'BOOK' : 'PLAN',
-    accent:'from-zinc-50 to-white',
-    pill:  'text-zinc-700 bg-zinc-100',
-    sub:   isBook
-      ? 'One-time purchase to unlock this book in the mobile app.'
-      : 'Subscription plan.',
-  };
+  const pretty = String(id || '').replace(/^book_/, '').split('_').filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  return isBook
+    ? { label: pretty, group: 'books', sub: `Opens ${pretty} in the app.` }
+    : { label: id, group: 'other', sub: 'A plan the dashboard doesn’t know by name.' };
 }
 
-// Stable ordering: subscription tiers first, then book SKUs alphabetised so
-// the layout is predictable as new books are added.
-function sortPlans(ids) {
-  // Premium first, then each Sunday School age group, then the books, then the rest.
-  const ORDER = ['all', 'ss_children', 'ss_intermediate', 'ss_youth', 'ss_adult'];
-  const head  = ORDER.filter((id) => ids.includes(id));
-  const books = ids.filter((id) => id.startsWith('book_')).sort();
-  const other = ids.filter((id) => !ORDER.includes(id) && !id.startsWith('book_')).sort();
-  return [...head, ...books, ...other];
-}
+const GROUPS = [
+  { id: 'premium', title: 'Premium', description: null },
+  { id: 'ss', title: 'Sunday School', description: 'Each age group is bought on its own.' },
+  { id: 'books', title: 'Books', description: 'Each book is bought on its own.' },
+  { id: 'other', title: 'Other plans', description: null },
+];
+const SS_ORDER = ['ss_children', 'ss_intermediate', 'ss_youth', 'ss_adult'];
 
 export default function Pricing() {
   const { api, key } = useAuth();
   const req   = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
 
-  const [plans, setPlans]     = useState({});
-  const [loading, setLoading] = useState(true);
+  const [plans, setPlans]     = useState(null);
+  const [error, setError]     = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setError('');
     try {
       const data = await req('/api/subscription/plans');
       const map  = {};
-      // Backend returns either an object map { single: {...}, all: {...} } or an array.
-      if (Array.isArray(data)) {
-        data.forEach((p) => { map[p.id || p.plan_id || p.plan] = p; });
-      } else {
-        Object.assign(map, data);
-      }
+      // The server returns an array; older servers returned { id: plan } maps.
+      if (Array.isArray(data)) data.forEach((p) => { map[p.id || p.plan_id || p.plan] = p; });
+      else Object.assign(map, data);
       setPlans(map);
     } catch (e) {
-      toast.error(e.message || 'Failed to load pricing.');
-    } finally {
-      setLoading(false);
+      setError(e.message || 'Check the connection and try again.');
     }
-  }, [req, toast]);
-
+  }, [req]);
   useEffect(() => { load(); }, [load]);
 
-  return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Commerce</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Pricing</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Each Sunday School age group and each book has its own price; Premium only removes ads. Prices show on the in-app payment screen.
-          </p>
-        </div>
-        <button onClick={load} className="btn-ghost" disabled={loading}>
-          <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
+  const grouped = useMemo(() => {
+    const ids = Object.keys(plans || {});
+    const by = { premium: [], ss: [], books: [], other: [] };
+    ids.forEach((id) => by[metaFor(id).group].push(id));
+    by.ss.sort((a, b) => SS_ORDER.indexOf(a) - SS_ORDER.indexOf(b));
+    by.books.sort((a, b) => metaFor(a).label.localeCompare(metaFor(b).label));
+    by.other.sort();
+    return by;
+  }, [plans]);
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {sortPlans(Object.keys(plans || {})).map((id) => (
-          <PlanCard
-            key={id}
-            id={id}
-            plan={plans[id] || {}}
-            loading={loading}
-            onSaved={load}
-            req={req}
-            toast={toast}
-          />
-        ))}
-        {!loading && Object.keys(plans || {}).length === 0 && (
-          <div className="md:col-span-2 lg:col-span-3 rounded-lg border border-dashed border-zinc-200 p-8 text-center text-sm text-zinc-500">
-            No subscription plans found. The backend seeds the default tiers on first boot — try Refresh.
-          </div>
-        )}
-      </div>
-    </div>
+  return (
+    <Page>
+      <PageHeader title="Pricing"
+        description={<>What each thing costs on the app’s payment screen, and how long it lasts. Naira prices are charged by Paystack, Flutterwave and bank transfer; the dollar price is for Stripe card payments from outside Nigeria, and Stripe isn’t offered without one. Changes apply to the next payment: people who already paid keep their end date.</>} />
+
+      {error ? (
+        <EmptyState tone="error" title="Prices could not be loaded" description={error}
+          action={<button type="button" className="btn-ghost btn-sm" onClick={load}>Try again</button>} />
+      ) : !plans ? (
+        <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading prices">
+          {[0, 1, 2, 3].map((i) => <div key={i} className="h-64 animate-pulse rounded-lg border border-zinc-200 bg-surface" />)}
+        </div>
+      ) : Object.keys(plans).length === 0 ? (
+        <EmptyState icon={Tags} title="No prices yet" description="The server adds the default prices the first time it starts. Reload the page in a minute."
+          action={<button type="button" className="btn-ghost btn-sm" onClick={load}>Reload</button>} />
+      ) : (
+        <div className="space-y-10">
+          {GROUPS.filter((g) => grouped[g.id].length).map((g) => (
+            <section key={g.id} aria-labelledby={`pricing-${g.id}`}>
+              <div className="mb-3">
+                <h2 id={`pricing-${g.id}`} className="text-base font-semibold tracking-tight text-ink">{g.title}</h2>
+                {g.description && <p className="mt-0.5 text-[13px] text-zinc-500">{g.description}</p>}
+              </div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                {grouped[g.id].map((id) => (
+                  <PlanCard key={id} id={id} plan={plans[id] || {}} req={req} toast={toast}
+                    onSaved={(p) => setPlans((cur) => ({ ...cur, [id]: { ...cur[id], ...p } }))} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </Page>
   );
 }
 
-function PlanCard({ id, plan, loading, onSaved, req, toast }) {
+const fromPlan = (p) => ({
+  naira: p?.price_kobo != null ? String(Math.round(p.price_kobo / 100)) : '',
+  days:  p?.days != null ? String(p.days) : '',
+  usd:   p?.price_usd_cents > 0 ? (p.price_usd_cents / 100).toFixed(2) : '',
+});
+
+function PlanCard({ id, plan, req, toast, onSaved }) {
   const meta = metaFor(id);
-  const isBook = id?.startsWith('book_');
-  const [naira, setNaira] = useState('');
-  const [usd,   setUsd]   = useState('');
-  const [days, setDays]   = useState('');
+  const [form, setForm]     = useState(() => fromPlan(plan));
+  const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const saved = fromPlan(plan);
+  useEffect(() => { setForm(fromPlan(plan)); }, [plan.price_kobo, plan.price_usd_cents, plan.days]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Sync local form when the plan loads
-  useEffect(() => {
-    if (plan?.price_kobo      != null) setNaira(String(Math.round(plan.price_kobo / 100)));
-    if (plan?.price_usd_cents != null) setUsd(plan.price_usd_cents > 0 ? (plan.price_usd_cents / 100).toFixed(2) : '');
-    if (plan?.days != null)            setDays(String(plan.days));
-  }, [plan?.price_kobo, plan?.price_usd_cents, plan?.days]);
+  const dirty = form.naira !== saved.naira || form.days !== saved.days || form.usd !== saved.usd;
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
-  // Normalise the USD input — accept "5", "5.00", "5.5", and reject anything
-  // that wouldn't be representable as an integer number of cents.
-  const usdCents = usd === ''
-    ? 0
-    : Math.round(parseFloat(usd) * 100);
-
-  const dirty =
-    naira !== '' && days !== '' &&
-    (parseInt(naira, 10) * 100 !== plan.price_kobo
-     || parseInt(days, 10) !== plan.days
-     || usdCents !== (plan.price_usd_cents || 0));
-
-  const submit = async (e) => {
-    e.preventDefault();
-    const n = parseInt(naira, 10);
-    const d = parseInt(days, 10);
-    if (!n || n < 100) return toast.error('Naira price must be at least ₦100.');
-    if (!d || d < 1)   return toast.error('Duration must be at least 1 day.');
-    if (usd !== '' && (!Number.isFinite(usdCents) || usdCents < 50)) {
-      return toast.error('USD price must be at least $0.50 (Stripe minimum) or left blank.');
-    }
+  const save = async (e) => {
+    e?.preventDefault();
+    const n = parseInt(form.naira, 10);
+    const d = parseInt(form.days, 10);
+    const usdCents = form.usd.trim() === '' ? 0 : Math.round(parseFloat(form.usd) * 100);
+    const errs = {};
+    if (!n || n < 100) errs.naira = 'Enter a price of at least ₦100.';
+    if (!d || d < 1 || d > 3650) errs.days = 'Enter a number of days from 1 to 3650.';
+    if (form.usd.trim() !== '' && (!Number.isFinite(usdCents) || (usdCents !== 0 && usdCents < 50))) errs.usd = 'Enter at least $0.50 (Stripe’s minimum), or leave it empty.';
+    setErrors(errs);
+    if (Object.keys(errs).length) return;
     setSaving(true);
     try {
-      await req(`/api/admin/subscription/plans/${id}`, 'PUT', {
-        price_kobo:      n * 100,
-        days:            d,
-        // Always send the USD value (0 means "no Stripe checkout for this plan")
-        price_usd_cents: usdCents,
+      const p = await req(`/api/admin/subscription/plans/${id}`, 'PUT', {
+        price_kobo: n * 100,
+        days: d,
+        price_usd_cents: usdCents,   // 0 = no Stripe checkout for this plan
       });
-      toast.success(`${meta.label} updated.`);
-      onSaved();
+      toast.success(`${meta.label} price saved.`);
+      onSaved(p || { price_kobo: n * 100, days: d, price_usd_cents: usdCents });
     } catch (err) {
-      toast.error(err.message || 'Save failed.');
+      toast.error(err.message || 'The price could not be saved. Try again.');
     } finally {
       setSaving(false);
     }
   };
 
-  return (
-    <form onSubmit={submit} className={`card overflow-hidden bg-gradient-to-br ${meta.accent}`}>
-      <div className="p-5">
-        <div className="flex items-center justify-between">
-          <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider ${meta.pill}`}>
-            {meta.tag}
-          </span>
-          {isBook
-            ? <BookOpen className="h-4 w-4 text-zinc-400" />
-            : <DollarSign className="h-4 w-4 text-zinc-400" />}
-        </div>
-        <h2 className="mt-3 text-lg font-bold tracking-tight text-ink">{meta.label}</h2>
-        <p className="mt-1 text-sm text-zinc-500">{meta.sub}</p>
-        <p className="mt-1 text-[11px] font-mono text-zinc-400">{id}</p>
-      </div>
-
-      <div className="border-t border-zinc-100 bg-white p-5">
-        {loading ? (
-          <Skeleton lines={2} />
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">Price (₦)</label>
-              <input
-                type="number"
-                min="100"
-                step="50"
-                className="input tabular"
-                value={naira}
-                onChange={(e) => setNaira(e.target.value)}
-              />
-              <p className="mt-1 text-[10.5px] text-zinc-500">Paystack &amp; Flutterwave charge this amount.</p>
-            </div>
-            <div>
-              <label className="label">Duration (days)</label>
-              <input
-                type="number"
-                min="1"
-                className="input tabular"
-                value={days}
-                onChange={(e) => setDays(e.target.value)}
-              />
-            </div>
-            <div className="col-span-2">
-              <label className="label">Price ($) — Stripe checkout for international users</label>
-              <input
-                type="number"
-                min="0"
-                step="0.50"
-                className="input tabular"
-                placeholder="Leave blank to disable Stripe for this plan"
-                value={usd}
-                onChange={(e) => setUsd(e.target.value)}
-              />
-              <p className="mt-1 text-[10.5px] text-zinc-500">
-                Stripe minimum is $0.50. Set to 0 / blank to hide the Stripe option at checkout for this plan.
-              </p>
-            </div>
-            <div className="col-span-2">
-              <button type="submit" className="btn-primary w-full" disabled={!dirty || saving}>
-                <Save className="h-4 w-4" /> {saving ? 'Saving…' : dirty ? 'Save changes' : 'No changes'}
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    </form>
-  );
-}
-
-function Skeleton({ lines = 4 }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-9 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
+  const uid = `plan-${id}`;
+  const input = (k, label, props, hint) => (
+    <div>
+      <label htmlFor={`${uid}-${k}`} className="label">{label}</label>
+      <input id={`${uid}-${k}`} className="input tabular" value={form[k]} onChange={set(k)} type="number" inputMode="decimal"
+        min={props.min} step={props.step} max={props.max} placeholder={props.placeholder}
+        aria-invalid={!!errors[k]} aria-describedby={errors[k] ? `${uid}-${k}-err` : hint ? `${uid}-${k}-hint` : undefined} />
+      {errors[k]
+        ? <p id={`${uid}-${k}-err`} className="mt-1.5 text-[12px] text-red-700">{errors[k]}</p>
+        : hint && <p id={`${uid}-${k}-hint`} className="mt-1.5 text-[12px] text-zinc-500">{hint}</p>}
     </div>
+  );
+
+  return (
+    <SettingsCard id={uid} title={meta.label} description={meta.sub}
+      dirty={dirty} saving={saving} onSave={save} saveLabel="Save price"
+      footerNote={<span><span className="font-mono text-[12px]">{id}</span>{plan.updated_at ? `, changed ${fmtDate(plan.updated_at)}` : ''}</span>}>
+      <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-3">
+        {input('naira', 'Price (₦)', { min: 100, step: 50 })}
+        {input('days', 'Lasts (days)', { min: 1, max: 3650, step: 1 })}
+        {input('usd', 'Price ($), optional', { min: 0, step: 0.5, placeholder: 'None' })}
+        <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      </form>
+    </SettingsCard>
   );
 }

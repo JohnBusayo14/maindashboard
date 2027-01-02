@@ -2,21 +2,24 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // GOFAMINT Archive › Books. Every archive book uses one template (the form
 // below): details, category, cover, its package (free, or a price for a number
-// of days), status, and Yoruba / Igbo / Hausa versions of its title and blurb.
-// "Chapters" opens the chapter editor (ArchiveChapters.jsx).
+// of days), status, and versions of its title and blurb in other languages.
+// A row opens the book's chapters (ArchiveChapters.jsx).
 // API: /api/admin/archive/books (backend routes/archive.js).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import {
-  BookCopy, Plus, RefreshCcw, Search, Pencil, Trash2, Eye, EyeOff, ListOrdered,
-} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { BookCopy, Plus, Pencil, Trash2, Eye, EyeOff, ListOrdered } from 'lucide-react';
 import { useAuth } from '../../auth.jsx';
 import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
-import Modal from '../../components/Modal.jsx';
-import Badge from '../../components/Badge.jsx';
+import Sheet from '../../components/ui/Sheet.jsx';
+import DataTable from '../../components/ui/DataTable.jsx';
+import { Page } from '../../components/ui/PageHeader.jsx';
+import SectionHeader from '../../components/ui/SectionHeader.jsx';
+import Segmented from '../../components/ui/Segmented.jsx';
+import StatusBadge from '../../components/ui/StatusBadge.jsx';
+import { useConfirm } from '../../components/ui/ConfirmDialog.jsx';
 import TranslationFields, { compactTranslations } from '../../components/TranslationFields.jsx';
 import { LANGS } from '../../constants.js';
 
@@ -26,8 +29,10 @@ export const bookSlug = (s) => String(s || '').toLowerCase().normalize('NFKD')
 
 export const naira = (kobo) => `₦${Math.round((Number(kobo) || 0) / 100).toLocaleString()}`;
 
-const LANGUAGES = LANGS;
-const ACCENTS = ['#1A56DB', '#7C3AED', '#059669', '#DC2626', '#F59E0B', '#0F172A'];
+const ACCENTS = [
+  ['#1A56DB', 'Blue'], ['#7C3AED', 'Violet'], ['#059669', 'Green'],
+  ['#DC2626', 'Red'], ['#F59E0B', 'Amber'], ['#0F172A', 'Slate'],
+];
 
 const EMPTY = {
   title: '', slug: '', subtitle: '', author: '', category_id: '', publication_year: '',
@@ -46,7 +51,16 @@ const formOf = (b) => (b ? {
   translations: b.translations || {},
 } : { ...EMPTY });
 
-function BookForm({ initial, categories, req, toast, onClose, onSaved }) {
+export function Cover({ book, className = 'h-11 w-9 text-lg' }) {
+  return (
+    <div className={`flex shrink-0 items-center justify-center overflow-hidden rounded-md ${className}`} aria-hidden="true"
+      style={{ background: book?.cover_image_url ? `center/cover url(${book.cover_image_url})` : (book?.accent_color || '#1A56DB') }}>
+      {!book?.cover_image_url && (book?.cover_emoji || '📖')}
+    </div>
+  );
+}
+
+export function BookForm({ initial, categories, req, toast, onClose, onSaved }) {
   const isNew = !initial?.id;
   const [form, setForm] = useState(() => formOf(initial));
   const [slugTouched, setSlugTouched] = useState(!isNew);
@@ -57,7 +71,9 @@ function BookForm({ initial, categories, req, toast, onClose, onSaved }) {
     setForm((f) => ({ ...f, [k]: v, ...(k === 'title' && !slugTouched ? { slug: bookSlug(v) } : {}) }));
   };
 
-  async function save() {
+  async function save(e) {
+    e?.preventDefault();
+    if (!form.title.trim()) return;
     setSaving(true);
     setErrors({});
     const body = {
@@ -78,85 +94,87 @@ function BookForm({ initial, categories, req, toast, onClose, onSaved }) {
       onSaved(saved, isNew);
     } catch (err) {
       setErrors(err.fields || {});
-      toast.error(err.message || 'Could not save the book.');
+      toast.error(err.message || 'The book could not be saved.');
     } finally {
       setSaving(false);
     }
   }
 
-  const Err = ({ k }) => (errors[k] ? <p className="mt-1 text-xs font-medium text-red-600">{errors[k]}</p> : null);
+  const Err = ({ k }) => (errors[k] ? <p id={`ab-err-${k}`} className="mt-1 text-[12px] font-medium text-red-600">{errors[k]}</p> : null);
+  const inv = (k) => (errors[k] ? { 'aria-invalid': true, 'aria-describedby': `ab-err-${k}` } : {});
 
   return (
-    <Modal
+    <Sheet
       open
-      size="xl"
+      size="2xl"
       onClose={onClose}
-      title={isNew ? 'New archive book' : `Edit “${initial.title}”`}
-      sub="Write the chapters after saving. Drafts are hidden from the app."
+      title={isNew ? 'New archive book' : initial.title}
+      sub={isNew ? 'Write the chapters after you create it. A draft stays out of the app.' : 'Details, cover, package and translations.'}
       footer={(
         <>
-          <button className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" onClick={save} disabled={saving || !form.title.trim()}>
-            {saving ? 'Saving…' : isNew ? 'Create book' : 'Save'}
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" form="archive-book-form" className="btn-primary" disabled={saving || !form.title.trim()}>
+            {saving ? 'Saving…' : isNew ? 'Create book' : 'Save book'}
           </button>
         </>
       )}
     >
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_260px]">
+      <form id="archive-book-form" onSubmit={save} className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_260px]">
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="label">Title</label>
-              <input className="input" value={form.title} onChange={set('title')} placeholder="e.g. Soul Winning Handbook" />
+              <label htmlFor="ab-title" className="label">Title</label>
+              <input id="ab-title" className="input" value={form.title} onChange={set('title')} placeholder="Soul Winning Handbook" {...inv('title')} />
               <Err k="title" />
             </div>
             <div>
-              <label className="label">Book id</label>
-              <input
-                className="input font-mono text-[13px] disabled:bg-zinc-50 disabled:text-zinc-500"
-                value={form.slug} disabled={!isNew}
-                onChange={(e) => { setSlugTouched(true); set('slug')(bookSlug(e.target.value)); }}
-              />
-              <p className="mt-1 text-xs text-zinc-500">{isNew ? 'Used for its price (book_' + (form.slug || '…') + '). Can’t be changed later.' : 'Fixed after creation.'}</p>
+              <label htmlFor="ab-slug" className="label">Book ID</label>
+              <input id="ab-slug" className="input font-mono text-[13px] disabled:bg-zinc-50 disabled:text-zinc-500"
+                value={form.slug} disabled={!isNew} {...inv('slug')}
+                onChange={(e) => { setSlugTouched(true); set('slug')(bookSlug(e.target.value)); }} />
+              <p className="mt-1 text-[12px] text-zinc-500">
+                {isNew ? <>Its price ID is <code className="font-mono">book_{form.slug || '…'}</code>. It can’t change after you create the book.</> : 'Set when the book was created.'}
+              </p>
               <Err k="slug" />
             </div>
             <div>
-              <label className="label">Category</label>
-              <select className="input" value={form.category_id} onChange={set('category_id')}>
-                <option value="">— No category —</option>
+              <label htmlFor="ab-category" className="label">Category</label>
+              <select id="ab-category" className="input" value={form.category_id} onChange={set('category_id')} {...inv('category_id')}>
+                <option value="">No category</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}{c.active ? '' : ' (hidden)'}</option>)}
               </select>
               <Err k="category_id" />
             </div>
             <div>
-              <label className="label">Author</label>
-              <input className="input" value={form.author} onChange={set('author')} placeholder="e.g. GOFAMINT Literature Board" />
+              <label htmlFor="ab-author" className="label">Author</label>
+              <input id="ab-author" className="input" value={form.author} onChange={set('author')} placeholder="GOFAMINT Literature Board" />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="label">Year</label>
-                <input className="input" inputMode="numeric" value={form.publication_year} onChange={set('publication_year')} placeholder="1998" />
+                <label htmlFor="ab-year" className="label">Year</label>
+                <input id="ab-year" className="input tabular" inputMode="numeric" value={form.publication_year} onChange={set('publication_year')} placeholder="1998" {...inv('publication_year')} />
                 <Err k="publication_year" />
               </div>
               <div>
-                <label className="label">Language</label>
-                <select className="input" value={form.language} onChange={set('language')}>
-                  {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                <label htmlFor="ab-language" className="label">Language</label>
+                <select id="ab-language" className="input" value={form.language} onChange={set('language')}>
+                  {LANGS.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
                 </select>
               </div>
             </div>
             <div className="sm:col-span-2">
-              <label className="label">Subtitle</label>
-              <input className="input" value={form.subtitle} onChange={set('subtitle')} placeholder="One line under the title" />
+              <label htmlFor="ab-subtitle" className="label">Subtitle</label>
+              <input id="ab-subtitle" className="input" value={form.subtitle} onChange={set('subtitle')} placeholder="One line under the title" />
             </div>
             <div className="sm:col-span-2">
-              <label className="label">Description</label>
-              <textarea className="input min-h-[110px]" value={form.description} onChange={set('description')} placeholder="What the book is about. Shown on the book page." />
+              <label htmlFor="ab-description" className="label">Description</label>
+              <textarea id="ab-description" className="input min-h-[110px]" value={form.description} onChange={set('description')}
+                placeholder="What the book is about. Shown on the book page." />
             </div>
             <div className="sm:col-span-2">
-              <label className="label">Tags</label>
-              <input className="input" value={form.tags} onChange={set('tags')} placeholder="outreach, witnessing, new converts" />
-              <p className="mt-1 text-xs text-zinc-500">Comma-separated. Readers can search by tag.</p>
+              <label htmlFor="ab-tags" className="label">Tags</label>
+              <input id="ab-tags" className="input" value={form.tags} onChange={set('tags')} placeholder="outreach, witnessing, new converts" aria-describedby="ab-tags-hint" />
+              <p id="ab-tags-hint" className="mt-1 text-[12px] text-zinc-500">Separate tags with commas. Readers can search by tag.</p>
             </div>
           </div>
 
@@ -173,73 +191,70 @@ function BookForm({ initial, categories, req, toast, onClose, onSaved }) {
         </div>
 
         <div className="space-y-4">
-          {/* Cover preview */}
-          <div className="overflow-hidden rounded-xl ring-1 ring-zinc-200">
-            <div className="flex h-36 items-center justify-center text-5xl" style={{ background: form.cover_image_url ? `center/cover url(${form.cover_image_url})` : form.accent_color }}>
+          <div className="overflow-hidden rounded-lg border border-zinc-200">
+            <div className="flex h-36 items-center justify-center text-5xl" aria-hidden="true"
+              style={{ background: form.cover_image_url ? `center/cover url(${form.cover_image_url})` : form.accent_color }}>
               {!form.cover_image_url && <span>{form.cover_emoji || '📖'}</span>}
             </div>
             <div className="p-3">
-              <div className="truncate text-sm font-semibold text-ink">{form.title || 'Book title'}</div>
-              <div className="truncate text-xs text-zinc-500">{form.author || 'Author'}</div>
+              <div className="truncate text-sm font-medium text-ink">{form.title || 'Book title'}</div>
+              <div className="truncate text-[12px] text-zinc-500">{form.author || 'Author'}</div>
             </div>
           </div>
           <div>
-            <label className="label">Cover image link</label>
-            <input className="input" value={form.cover_image_url} onChange={set('cover_image_url')} placeholder="https://…" />
+            <label htmlFor="ab-cover" className="label">Cover image link</label>
+            <input id="ab-cover" className="input" type="url" value={form.cover_image_url} onChange={set('cover_image_url')} placeholder="https://…" {...inv('cover_image_url')} />
             <Err k="cover_image_url" />
           </div>
           <div className="grid grid-cols-[72px_1fr] gap-3">
             <div>
-              <label className="label">Emoji</label>
-              <input className="input text-center" value={form.cover_emoji} onChange={set('cover_emoji')} />
+              <label htmlFor="ab-emoji" className="label">Emoji</label>
+              <input id="ab-emoji" className="input text-center" value={form.cover_emoji} onChange={set('cover_emoji')} />
             </div>
-            <div>
-              <label className="label">Colour</label>
-              <div className="flex items-center gap-1.5">
-                {ACCENTS.map((c) => (
-                  <button key={c} type="button" onClick={() => set('accent_color')(c)} title={c}
-                    className={`h-7 w-7 rounded-full ring-2 ${form.accent_color === c ? 'ring-ink' : 'ring-transparent'}`} style={{ background: c }} />
+            <fieldset>
+              <legend className="label">Colour</legend>
+              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Cover colour">
+                {ACCENTS.map(([c, name]) => (
+                  <button key={c} type="button" role="radio" aria-checked={form.accent_color === c} aria-label={name} title={name}
+                    onClick={() => set('accent_color')(c)}
+                    className={`h-7 w-7 rounded-full ring-2 ring-offset-2 ring-offset-raised ${form.accent_color === c ? 'ring-ink' : 'ring-transparent'}`}
+                    style={{ background: c }} />
                 ))}
               </div>
               <Err k="accent_color" />
-            </div>
+            </fieldset>
           </div>
 
-          {/* Package */}
-          <div className="rounded-xl bg-zinc-25 p-3 ring-1 ring-zinc-200">
-            <label className="label">Package</label>
-            <div className="flex rounded-lg bg-white p-0.5 text-sm ring-1 ring-zinc-200">
-              {[[false, 'Free'], [true, 'Paid']].map(([v, l]) => (
-                <button key={l} type="button" onClick={() => set('paid')(v)}
-                  className={`flex-1 rounded-md px-3 py-1.5 font-semibold ${form.paid === v ? 'bg-brand-600 text-white' : 'text-zinc-600'}`}>{l}</button>
-              ))}
-            </div>
+          <fieldset className="rounded-lg border border-zinc-200 p-3">
+            <legend className="px-1 text-[13px] font-medium text-ink">Package</legend>
+            <Segmented label="Package" value={form.paid ? 'paid' : 'free'} onChange={(v) => set('paid')(v === 'paid')}
+              options={[{ value: 'free', label: 'Free' }, { value: 'paid', label: 'Paid' }]} />
             {form.paid ? (
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <div>
-                  <label className="label">Price (₦)</label>
-                  <input className="input" inputMode="numeric" value={form.price_naira} onChange={set('price_naira')} placeholder="500" />
+                  <label htmlFor="ab-price" className="label">Price in naira</label>
+                  <input id="ab-price" className="input tabular" inputMode="numeric" value={form.price_naira} onChange={set('price_naira')} placeholder="500" {...inv('price_naira')} />
                 </div>
                 <div>
-                  <label className="label">Days</label>
-                  <input className="input" inputMode="numeric" value={form.days} onChange={set('days')} />
+                  <label htmlFor="ab-days" className="label">Days</label>
+                  <input id="ab-days" className="input tabular" inputMode="numeric" value={form.days} onChange={set('days')} {...inv('days')} />
                 </div>
-                <p className="col-span-2 text-xs text-zinc-500">Chapter 1 stays free as a preview. Readers pay once for this many days. Also shown in Commerce › Pricing.</p>
+                <p className="col-span-2 text-[12px] text-zinc-500">Chapter 1 stays free as a preview. Readers pay once for this many days. The price also shows in Money › Pricing.</p>
               </div>
-            ) : <p className="mt-2 text-xs text-zinc-500">Every chapter is open to everyone.</p>}
+            ) : <p className="mt-2 text-[12px] text-zinc-500">Every chapter is open to everyone.</p>}
             <Err k="price_naira" /><Err k="days" />
-          </div>
+          </fieldset>
 
           <div>
-            <label className="label">Status</label>
-            <select className="input" value={form.status} onChange={set('status')}>
-              <option value="draft">Draft (hidden)</option>
+            <label htmlFor="ab-status" className="label">Status</label>
+            <select id="ab-status" className="input" value={form.status} onChange={set('status')}>
+              <option value="draft">Draft, hidden from the app</option>
               <option value="published">Published</option>
             </select>
           </div>
         </div>
-      </div>
-    </Modal>
+      </form>
+    </Sheet>
   );
 }
 
@@ -247,15 +262,16 @@ export default function ArchiveBooks() {
   const { api, key } = useAuth();
   const req = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
+  const navigate = useNavigate();
 
   const [books, setBooks] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState('');
+  const [error, setError] = useState('');
   const [cat, setCat] = useState('');
   const [status, setStatus] = useState('');
   const [editing, setEditing] = useState(null); // {} = new
-  const [deleting, setDeleting] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -263,143 +279,104 @@ export default function ArchiveBooks() {
       const [b, c] = await Promise.all([req('/api/admin/archive/books'), req('/api/admin/archive/categories')]);
       setBooks(Array.isArray(b) ? b : []);
       setCategories(Array.isArray(c) ? c : []);
+      setError('');
     } catch (e) {
-      toast.error(e.message || 'Could not load the archive.');
+      setError(e.message || 'The archive could not be loaded.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
+  }, [req]);
   useEffect(() => { load(); }, [load]);
 
-  const shown = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return books.filter((b) => (!cat || String(b.category_id) === cat)
-      && (!status || b.status === status)
-      && (!term || [b.title, b.author, b.slug, ...(b.tags || [])].join(' ').toLowerCase().includes(term)));
-  }, [books, q, cat, status]);
+  const shown = useMemo(() => books.filter((b) => (!cat || String(b.category_id) === cat) && (!status || b.status === status)),
+    [books, cat, status]);
 
   async function togglePublish(b) {
     const next = b.status === 'published' ? 'draft' : 'published';
     if (next === 'published' && !b.chapters) {
-      toast.error('Write at least one chapter before publishing.');
+      toast.error('Write at least one chapter before you publish the book.');
       return;
     }
     try {
       await req(`/api/admin/archive/books/${b.id}`, 'PUT', { status: next });
-      toast.success(next === 'published' ? `“${b.title}” is live in the app.` : `“${b.title}” is hidden.`);
+      toast.success(next === 'published' ? `“${b.title}” is live in the app.` : `“${b.title}” is hidden from the app.`);
       load();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toast.error(e.message || 'The book could not be changed.'); }
   }
 
-  async function remove() {
+  async function remove(b) {
+    const ok = await confirm({
+      title: `Delete “${b.title}”?`,
+      message: `The book and its ${b.chapters} chapter${b.chapters === 1 ? '' : 's'} leave the app. To hide it for now instead, set it back to Draft.`,
+      confirmLabel: 'Delete book', irreversible: true, typeToConfirm: b.slug,
+    });
+    if (!ok) return;
     try {
-      await req(`/api/admin/archive/books/${deleting.id}`, 'DELETE');
-      toast.success('Book deleted.');
-      setDeleting(null);
+      await req(`/api/admin/archive/books/${b.id}`, 'DELETE');
+      toast.success(`“${b.title}” deleted.`);
       load();
-    } catch (e) { toast.error(e.message); }
+    } catch (e) { toast.error(e.message || 'The book could not be deleted.'); }
   }
 
-  const counts = { all: books.length, published: books.filter((b) => b.status === 'published').length };
+  const published = books.filter((b) => b.status === 'published').length;
+  const newBtn = <button type="button" onClick={() => setEditing({})} className="btn-primary"><Plus className="h-4 w-4" /> New book</button>;
+
+  const columns = [
+    { id: 'title', header: 'Book', hideable: false, sortValue: (b) => b.title,
+      cell: (b) => (
+        <div className="flex min-w-0 items-center gap-3">
+          <Cover book={b} />
+          <div className="min-w-0">
+            <div className="truncate font-medium text-ink">{b.title}</div>
+            <div className="truncate text-[12px] text-zinc-500">{[b.author, b.publication_year].filter(Boolean).join(', ') || b.slug}</div>
+          </div>
+        </div>
+      ) },
+    { id: 'category', header: 'Category', hideBelow: 'md', sortValue: (b) => b.category_name || '',
+      cell: (b) => b.category_name || <span className="text-zinc-400">None</span> },
+    { id: 'chapters', header: 'Chapters', align: 'right', hideBelow: 'sm', sortValue: (b) => b.chapters || 0, cell: (b) => b.chapters },
+    { id: 'package', header: 'Package', hideBelow: 'lg', sortValue: (b) => Number(b.price_kobo) || 0,
+      cell: (b) => (Number(b.price_kobo) > 0
+        ? <span className="tabular">{naira(b.price_kobo)} <span className="text-[12px] text-zinc-500">for {b.days} days</span></span>
+        : 'Free') },
+    { id: 'status', header: 'Status', sortValue: (b) => b.status,
+      cell: (b) => <StatusBadge status={b.status}>{b.status === 'published' ? 'Published' : 'Draft'}</StatusBadge> },
+  ];
 
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">GOFAMINT Archive</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Books</h1>
-          <p className="mt-1 max-w-2xl text-sm text-zinc-500">
-            Church books in the app’s GOFAMINT Archive: {counts.all} book{counts.all === 1 ? '' : 's'}, {counts.published} published.
-            Create a book, write its chapters, then publish it.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={load} className="btn-ghost" disabled={loading}>
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-          <button onClick={() => setEditing({})} className="btn-primary"><Plus className="h-4 w-4" /> New book</button>
-        </div>
-      </div>
+    <Page>
+      <SectionHeader base="/archive" title="Books"
+        description={`Church books in the app’s Archive: ${books.length} book${books.length === 1 ? '' : 's'}, ${published} published. Create a book, write its chapters, then publish it.`}
+        actions={newBtn} />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[220px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input className="input pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search title, author or tag" />
-        </div>
-        <select className="input w-auto" value={cat} onChange={(e) => setCat(e.target.value)}>
-          <option value="">All categories</option>
-          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <div className="flex rounded-lg bg-white p-0.5 text-sm ring-1 ring-zinc-200">
-          {[['', 'All'], ['published', 'Published'], ['draft', 'Drafts']].map(([v, l]) => (
-            <button key={l} onClick={() => setStatus(v)}
-              className={`rounded-md px-3 py-1.5 font-semibold ${status === v ? 'bg-zinc-150 text-ink' : 'text-zinc-500'}`}>{l}</button>
-          ))}
-        </div>
-      </div>
-
-      <div className="card overflow-hidden">
-        {loading && !books.length ? <div className="p-8 text-sm text-zinc-500">Loading…</div> : shown.length === 0 ? (
-          <div className="py-16 text-center">
-            <BookCopy className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">{books.length ? 'No books match' : 'No archive books yet'}</div>
-            <div className="mt-1 text-xs text-zinc-500">{books.length ? 'Change the search or filters.' : 'Create the first one with “New book”.'}</div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular">
-              <thead className="bg-zinc-25">
-                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="px-5 py-2.5">Book</th>
-                  <th className="px-5 py-2.5">Category</th>
-                  <th className="px-5 py-2.5 text-right">Chapters</th>
-                  <th className="px-5 py-2.5">Package</th>
-                  <th className="px-5 py-2.5">Status</th>
-                  <th className="px-5 py-2.5"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {shown.map((b) => (
-                  <tr key={b.id} className="hover:bg-zinc-25">
-                    <td className="px-5 py-2.5">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-11 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md text-lg"
-                          style={{ background: b.cover_image_url ? `center/cover url(${b.cover_image_url})` : (b.accent_color || '#1A56DB') }}>
-                          {!b.cover_image_url && (b.cover_emoji || '📖')}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-ink">{b.title}</div>
-                          <div className="truncate text-xs text-zinc-500">{[b.author, b.publication_year].filter(Boolean).join(' · ') || b.slug}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-2.5 text-zinc-600">{b.category_name || <span className="text-zinc-400">—</span>}</td>
-                    <td className="px-5 py-2.5 text-right">{b.chapters}</td>
-                    <td className="px-5 py-2.5">
-                      {Number(b.price_kobo) > 0
-                        ? <span>{naira(b.price_kobo)} <span className="text-xs text-zinc-500">· {b.days} days</span></span>
-                        : <Badge variant="green">Free</Badge>}
-                    </td>
-                    <td className="px-5 py-2.5">
-                      {b.status === 'published' ? <Badge variant="blue">Published</Badge> : <Badge variant="amber">Draft</Badge>}
-                    </td>
-                    <td className="px-5 py-2.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <Link to={`/archive/books/${b.id}`} className="btn-soft px-2.5 py-1.5 text-xs"><ListOrdered className="h-3.5 w-3.5" /> Chapters</Link>
-                        <button onClick={() => togglePublish(b)} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100" title={b.status === 'published' ? 'Unpublish' : 'Publish'}>
-                          {b.status === 'published' ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                        </button>
-                        <button onClick={() => setEditing(b)} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100" title="Edit"><Pencil className="h-4 w-4" /></button>
-                        <button onClick={() => setDeleting(b)} className="rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600" title="Delete"><Trash2 className="h-4 w-4" /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <DataTable label="Archive books" columns={columns} rows={shown} loading={loading} error={error} onRetry={load}
+        searchText={(b) => [b.title, b.author, b.slug, ...(b.tags || [])].join(' ')} searchPlaceholder="Search title, author or tag"
+        storageKey="archive-books" initialSort={{ id: 'title', dir: 'asc' }}
+        filters={<>
+          <label htmlFor="ab-filter-cat" className="sr-only">Category</label>
+          <select id="ab-filter-cat" className="input h-8 w-auto py-0 text-[13px]" value={cat} onChange={(e) => setCat(e.target.value)}>
+            <option value="">All categories</option>
+            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+          <Segmented label="Status" value={status} onChange={setStatus} options={[
+            { value: '', label: 'All', count: books.length },
+            { value: 'published', label: 'Published', count: published },
+            { value: 'draft', label: 'Drafts', count: books.length - published },
+          ]} />
+        </>}
+        onRowClick={(b) => navigate(`/archive/books/${b.id}`)}
+        rowActions={(b) => [
+          { label: 'Chapters', icon: ListOrdered, to: `/archive/books/${b.id}` },
+          { label: 'Edit details', icon: Pencil, onSelect: () => setEditing(b) },
+          b.status === 'published'
+            ? { label: 'Unpublish', icon: EyeOff, onSelect: () => togglePublish(b) }
+            : { label: 'Publish', icon: Eye, onSelect: () => togglePublish(b) },
+          { label: 'Delete', icon: Trash2, danger: true, onSelect: () => remove(b) },
+        ]}
+        empty={books.length
+          ? { icon: BookCopy, title: 'No books match', description: 'Change the search or the filters.' }
+          : { icon: BookCopy, title: 'No archive books yet', description: 'Create a book, then write its chapters.',
+              action: <button type="button" onClick={() => setEditing({})} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New book</button> }} />
 
       {editing && (
         <BookForm
@@ -408,25 +385,9 @@ export default function ArchiveBooks() {
           req={req}
           toast={toast}
           onClose={() => setEditing(null)}
-          onSaved={() => { setEditing(null); load(); }}
+          onSaved={(saved, isNew) => { setEditing(null); if (isNew && saved?.id) navigate(`/archive/books/${saved.id}`); else load(); }}
         />
       )}
-
-      <Modal
-        open={!!deleting}
-        size="sm"
-        onClose={() => setDeleting(null)}
-        title="Delete this book?"
-        sub={deleting ? `“${deleting.title}” and its ${deleting.chapters} chapter(s) will be removed from the app. This can’t be undone.` : ''}
-        footer={(
-          <>
-            <button className="btn-ghost" onClick={() => setDeleting(null)}>Cancel</button>
-            <button className="btn bg-red-600 text-white hover:bg-red-700" onClick={remove}>Delete</button>
-          </>
-        )}
-      >
-        <p className="text-sm text-zinc-600">To hide it for now instead, set it back to Draft.</p>
-      </Modal>
-    </div>
+    </Page>
   );
 }

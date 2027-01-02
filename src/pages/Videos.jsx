@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Plus, RefreshCcw, Pencil, Trash2, Eye, EyeOff, Upload, Play, Search, Film,
-  ImageIcon, AlertTriangle, Loader2,
+  Plus, Pencil, Trash2, Eye, EyeOff, Upload, Play, Search, Film,
+  ImageIcon, AlertTriangle, Loader2, MoreHorizontal, X,
 } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
 import Modal from '../components/Modal.jsx';
-import Badge from '../components/Badge.jsx';
+import PageHeader, { Page } from '../components/ui/PageHeader.jsx';
+import Segmented from '../components/ui/Segmented.jsx';
+import Menu, { MenuItem, MenuSeparator } from '../components/ui/Menu.jsx';
+import StatusBadge from '../components/ui/StatusBadge.jsx';
+import EmptyState from '../components/ui/EmptyState.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import { fmtDate } from '../components/ui/format.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sunday School video library — admin console.
@@ -19,7 +25,7 @@ import Badge from '../components/Badge.jsx';
 // verify the upload before it goes live.
 //
 // Save pipeline (Retry resumes at the failed step):
-//   metadata → video file → thumbnail → publish (if "Save & publish")
+//   metadata → video file → thumbnail → publish (if "Save and publish")
 // ─────────────────────────────────────────────────────────────────────────────
 
 const AGE_LABELS = { children: 'Children', teens: 'Teenagers', adults: 'Adults', all: 'All ages' };
@@ -32,17 +38,17 @@ const fmtDur = (s) => {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 };
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
 function statusOf(v) {
-  if (!v.has_video) return v.upload_pending ? ['Upload incomplete', 'red'] : ['No video', 'red'];
-  return v.published ? ['Published', 'green'] : ['Draft', 'amber'];
+  if (!v.has_video) return v.upload_pending ? ['Upload incomplete', 'danger'] : ['No video', 'danger'];
+  return v.published ? ['Published', 'success'] : ['Draft', 'neutral'];
 }
 
 export default function Videos() {
   const { api, key } = useAuth();
   const req = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
 
   const [meta, setMeta] = useState(null);
   const [status, setStatus] = useState('all');
@@ -69,7 +75,7 @@ export default function Videos() {
       setLoadError(null);
     } catch (e) {
       if (id !== reqId.current) return;
-      setLoadError(e.message || 'Failed to load videos.');
+      setLoadError(e.message || 'The videos could not be loaded.');
     } finally {
       if (id === reqId.current) setLoading(false);
     }
@@ -91,109 +97,84 @@ export default function Videos() {
     try {
       const updated = await req(`/api/admin/videos/${v.id}/publish`, 'POST', { published: !v.published });
       replace(updated);
-      toast.success(updated.published ? 'Published — visible to every signed-in user.' : 'Unpublished — now a draft.');
+      toast.success(updated.published ? 'Published. Every signed-in member can watch it.' : 'Unpublished. The video is a draft again.');
     } catch (e) {
-      toast.error(e.message || 'Could not change visibility.');
+      toast.error(e.message || 'The video could not be changed.');
     } finally {
       setBusyId(null);
     }
   };
 
   const remove = async (v) => {
-    if (!confirm(`Permanently delete "${v.title}" and its files? This cannot be undone.`)) return;
+    const ok = await confirm({
+      title: `Delete “${v.title}”?`,
+      message: 'The video and its files are deleted. Course lessons that use it lose their video.',
+      confirmLabel: 'Delete video', irreversible: true, typeToConfirm: v.title,
+    });
+    if (!ok) return;
     setBusyId(v.id);
     try {
       await req(`/api/admin/videos/${v.id}`, 'DELETE');
       setRows((prev) => prev.filter((r) => r.id !== v.id));
       toast.success('Video deleted.');
     } catch (e) {
-      toast.error(e.message || 'Delete failed.');
+      toast.error(e.message || 'The video could not be deleted.');
       load(0);
     } finally {
       setBusyId(null);
     }
   };
 
+  const filtered = !!search || status !== 'all';
+
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Content</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Video library</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Short Sunday School videos for the mobile app. Only published videos are visible to users.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => load(0)} className="btn-ghost" disabled={loading}>
-            <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
-          <button onClick={() => setEditing({})} className="btn-primary">
-            <Plus className="h-4 w-4" /> New video
-          </button>
-        </div>
-      </div>
+    <Page>
+      <PageHeader title="Video library"
+        description="Short Sunday School videos for the app. Members see only published videos."
+        actions={<button type="button" onClick={() => setEditing({})} className="btn-primary"><Plus className="h-4 w-4" /> New video</button>} />
 
       {meta && meta.storage_configured === false && (
-        <div className="mb-5 flex items-start gap-2.5 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="mb-5 flex items-start gap-2.5 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800" role="status">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div>
-            <b>Video storage isn't configured on the server yet.</b> You can save details as drafts, but uploads and
-            playback will fail until <code>SUPABASE_URL</code> and <code>SUPABASE_SERVICE_ROLE_KEY</code> are set on the backend.
+            <span className="font-medium">Video storage isn’t set up on the server yet.</span> You can save details as drafts, but uploads and
+            playback fail until <code className="font-mono">SUPABASE_URL</code> and <code className="font-mono">SUPABASE_SERVICE_ROLE_KEY</code> are set on the backend.
           </div>
         </div>
       )}
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
-        {[['all', 'All'], ['draft', 'Drafts'], ['published', 'Published']].map(([k, label]) => (
-          <button
-            key={k}
-            onClick={() => setStatus(k)}
-            className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ring-1 transition ${
-              status === k ? 'bg-ink text-white ring-ink' : 'bg-white text-zinc-600 ring-zinc-200 hover:bg-zinc-50'}`}
-          >
-            {label}
-          </button>
-        ))}
-        <div className="relative ml-auto w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            className="input pl-8"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search title or category…"
-          />
+        <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" aria-hidden="true" />
+          <input type="search" className="input h-8 py-0 pl-8 pr-7 text-[13px]" value={search} onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search title or category" aria-label="Search title or category" />
+          {search && (
+            <button type="button" onClick={() => setSearch('')} aria-label="Clear search"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-zinc-400 hover:text-ink"><X className="h-3.5 w-3.5" /></button>
+          )}
         </div>
+        <Segmented label="Status" value={status} onChange={setStatus}
+          options={[{ value: 'all', label: 'All' }, { value: 'draft', label: 'Drafts' }, { value: 'published', label: 'Published' }]} />
       </div>
 
       {loading && rows.length === 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
           {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="card animate-pulse"><div className="aspect-video bg-zinc-100" /><div className="h-24" /></div>
+            <div key={i} className="card overflow-hidden"><div className="aspect-video animate-pulse bg-zinc-100" /><div className="h-24" /></div>
           ))}
         </div>
       ) : loadError ? (
-        <div className="card py-12 text-center">
-          <AlertTriangle className="mx-auto h-8 w-8 text-red-400" />
-          <div className="mt-3 text-sm font-semibold text-zinc-700">Couldn't load videos</div>
-          <div className="mt-1 text-sm text-zinc-500">{loadError}</div>
-          <button onClick={() => load(0)} className="btn-primary mt-4">Try again</button>
-        </div>
+        <div className="card"><EmptyState tone="error" title="The videos could not be loaded" description={loadError}
+          action={<button type="button" onClick={() => load(0)} className="btn-ghost btn-sm">Try again</button>} /></div>
       ) : rows.length === 0 ? (
-        <div className="card py-16 text-center">
-          <Film className="mx-auto h-8 w-8 text-zinc-300" />
-          <div className="mt-3 text-sm font-semibold text-zinc-700">
-            {search || status !== 'all' ? 'No videos match' : 'No videos yet'}
-          </div>
-          {!search && status === 'all' && (
-            <button onClick={() => setEditing({})} className="btn-primary mt-4">
-              <Plus className="h-4 w-4" /> Upload the first one
-            </button>
-          )}
+        <div className="card">
+          <EmptyState icon={Film} title={filtered ? 'No videos match' : 'No videos yet'}
+            description={filtered ? 'Change the search or the filter.' : 'Upload a video, or paste a YouTube or Vimeo link.'}
+            action={!filtered && <button type="button" onClick={() => setEditing({})} className="btn-primary btn-sm"><Plus className="h-3.5 w-3.5" /> New video</button>} />
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Videos">
             {rows.map((v) => (
               <VideoCard
                 key={v.id}
@@ -205,10 +186,10 @@ export default function Videos() {
                 onDelete={() => remove(v)}
               />
             ))}
-          </div>
+          </ul>
           {next != null && (
             <div className="mt-6 text-center">
-              <button onClick={() => load(next)} className="btn-ghost">Load more</button>
+              <button type="button" onClick={() => load(next)} className="btn-ghost">Load more</button>
             </div>
           )}
         </>
@@ -227,65 +208,61 @@ export default function Videos() {
         />
       )}
       {previewing && <PreviewModal video={previewing} req={req} onClose={() => setPreviewing(null)} />}
-    </div>
+    </Page>
   );
 }
 
 function VideoCard({ v, busy, onEdit, onPreview, onToggle, onDelete }) {
-  const [label, variant] = statusOf(v);
+  const [label, tone] = statusOf(v);
   return (
-    <div className="card overflow-hidden">
-      <button onClick={v.has_video ? onPreview : onEdit} className="group relative block aspect-video w-full bg-zinc-100">
+    <li className="card flex flex-col overflow-hidden">
+      <button type="button" onClick={v.has_video ? onPreview : onEdit}
+        aria-label={v.has_video ? `Play ${v.title}` : `Edit ${v.title}`}
+        className="group relative block aspect-video w-full bg-zinc-100">
         {v.thumbnail_url
           ? <img src={v.thumbnail_url} alt="" className="h-full w-full object-cover" />
-          : <div className="flex h-full items-center justify-center text-zinc-300"><Film className="h-10 w-10" /></div>}
+          : <div className="flex h-full items-center justify-center text-zinc-400"><Film className="h-10 w-10" aria-hidden="true" /></div>}
         {v.has_video && (
-          <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/30">
-            <Play className="h-10 w-10 text-white opacity-0 drop-shadow transition group-hover:opacity-100" fill="white" />
+          <span className="absolute inset-0 flex items-center justify-center bg-black/0 transition group-hover:bg-black/30 group-focus-visible:bg-black/30">
+            <Play className="h-10 w-10 text-[#fff] opacity-0 drop-shadow transition group-hover:opacity-100 group-focus-visible:opacity-100" fill="white" aria-hidden="true" />
           </span>
         )}
         {fmtDur(v.duration_seconds) && (
-          <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+          <span className="absolute bottom-2 right-2 rounded bg-black/70 px-1.5 py-0.5 text-[12px] font-medium tabular text-[#fff]">
             {fmtDur(v.duration_seconds)}
           </span>
         )}
       </button>
-      <div className="p-4">
+      <div className="flex flex-1 flex-col p-4">
         <div className="mb-1.5 flex items-start justify-between gap-2">
-          <h3 className="line-clamp-2 text-[15px] font-semibold text-ink">{v.title}</h3>
-          <Badge variant={variant} className="shrink-0">{label}</Badge>
+          <h3 className="line-clamp-2 text-[15px] font-medium text-ink">{v.title}</h3>
+          <StatusBadge tone={tone}>{label}</StatusBadge>
         </div>
-        {v.bible_reference && <div className="mb-1 text-xs font-semibold text-brand-700">{v.bible_reference}</div>}
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="blue">{v.category}</Badge>
-          <Badge variant="zinc">{AGE_LABELS[v.age_group] || v.age_group}</Badge>
+        {v.bible_reference && <div className="mb-1 text-[13px] text-brand-700">{v.bible_reference}</div>}
+        <div className="text-[13px] text-zinc-600">{[v.category, AGE_LABELS[v.age_group] || v.age_group].filter(Boolean).join(', ')}</div>
+        <div className="mt-1 text-[12px] text-zinc-500">
+          {[v.file_size_bytes ? fmtBytes(v.file_size_bytes) : null, v.published ? `Published ${fmtDate(v.published_at)}` : `Created ${fmtDate(v.created_at)}`, v.uploaded_by_email].filter(Boolean).join('. ')}
         </div>
-        <div className="mt-2 text-xs text-zinc-500">
-          {fmtBytes(v.file_size_bytes)} · {v.published ? `Published ${fmtDate(v.published_at)}` : `Created ${fmtDate(v.created_at)}`}
-          {v.uploaded_by_email ? ` · ${v.uploaded_by_email}` : ''}
-        </div>
-        <div className="mt-3 flex items-center gap-1 border-t border-zinc-100 pt-3">
-          <button onClick={onEdit} className="btn-ghost text-xs"><Pencil className="h-3.5 w-3.5" /> Edit</button>
-          <button
-            onClick={onToggle}
-            disabled={busy || !v.has_video}
-            title={v.has_video ? '' : 'Add a video link or upload a file first'}
-            className="btn-ghost text-xs disabled:opacity-50"
-          >
-            {v.published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+        <div className="mt-auto flex items-center gap-2 pt-3">
+          <button type="button" onClick={onEdit} className="btn-ghost btn-sm"><Pencil className="h-3.5 w-3.5" /> Edit</button>
+          <button type="button" onClick={onToggle} disabled={busy || !v.has_video}
+            title={v.has_video ? undefined : 'Add a video link or upload a file first'} className="btn-ghost btn-sm">
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : v.published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
             {v.published ? 'Unpublish' : 'Publish'}
           </button>
-          <button
-            onClick={onDelete}
-            disabled={busy}
-            aria-label="Delete video"
-            className="ml-auto rounded-md p-1.5 text-zinc-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-          </button>
+          <div className="ml-auto">
+            <Menu label={`More for ${v.title}`} width="w-44" trigger={(p) => (
+              <button {...p} className="btn-icon" aria-label={`More for ${v.title}`} disabled={busy}><MoreHorizontal className="h-4 w-4" /></button>
+            )}>
+              {v.has_video && <MenuItem icon={Play} onSelect={onPreview}>Play</MenuItem>}
+              <MenuItem icon={Pencil} onSelect={onEdit}>Edit</MenuItem>
+              <MenuSeparator />
+              <MenuItem icon={Trash2} danger onSelect={onDelete}>Delete</MenuItem>
+            </Menu>
+          </div>
         </div>
       </div>
-    </div>
+    </li>
   );
 }
 
@@ -330,6 +307,7 @@ function putFile(url, file, headers, onProgress, xhrRef) {
 }
 
 function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
+  const confirm = useConfirm();
   const [video, setVideo] = useState(initial.id ? initial : null);
   const [form, setForm] = useState(formOf(initial));
   const [errors, setErrors] = useState({});
@@ -353,7 +331,7 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
 
   useEffect(() => () => { if (thumbPreview) URL.revokeObjectURL(thumbPreview); }, [thumbPreview]);
 
-  const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
+  const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined, ...(k === 'video_url' ? { file: undefined } : {}) })); };
   const dirty = Object.keys(form).some((k) => String(form[k]).trim() !== String(formOf(video)[k]).trim());
 
   const onVideo = async (file) => {
@@ -361,6 +339,7 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     if (!limits.videoTypes.includes(file.type)) return toast.error('Please choose an MP4 or MOV video.');
     if (file.size > limits.video) return toast.error(`This video is ${fmtBytes(file.size)}; the limit is ${fmtBytes(limits.video)}. Export at 720p and try again.`);
     setVideoFile({ file, duration: await readDuration(file) });
+    setErrors((e) => ({ ...e, file: undefined }));
     setForm((f) => ({ ...f, video_url: '' }));   // an uploaded file replaces any link
     failedStage.current.video = null;
   };
@@ -405,9 +384,9 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
   const save = async (publish) => {
     if (busy) return;
     const errs = {};
-    if (!form.title.trim()) errs.title = 'Title is required.';
-    if (!form.category.trim()) errs.category = 'Category is required.';
-    for (const [k, max] of Object.entries(LIMITS)) if (form[k].trim().length > max) errs[k] = `Max ${max} characters.`;
+    if (!form.title.trim()) errs.title = 'Give the video a title.';
+    if (!form.category.trim()) errs.category = 'Choose or type a category.';
+    for (const [k, max] of Object.entries(LIMITS)) if (form[k].trim().length > max) errs[k] = `Keep it to ${max} characters.`;
     if (form.video_url.trim() && !/^https:\/\//i.test(form.video_url.trim())) errs.video_url = 'The link must start with https://';
     if (publish && !videoFile && !form.video_url.trim() && !video?.has_video) errs.file = 'Paste a video link or choose a video file before publishing.';
     if (Object.keys(errs).length) return setErrors(errs);
@@ -437,7 +416,7 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
         current = await req(`/api/admin/videos/${current.id}/publish`, 'POST', { published: true });
         setVideo(current); onChanged(current);
       }
-      toast.success(current.published ? 'Saved — the video is live in the app.' : 'Saved as a draft.');
+      toast.success(current.published ? 'Saved. The video is live in the app.' : 'Saved as a draft.');
       onClose();
     } catch (e) {
       if (e.fields) setErrors(e.fields);
@@ -447,9 +426,14 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     }
   };
 
-  const close = () => {
+  const close = async () => {
     if (phase === 'video' || phase === 'thumbnail') {
-      if (!confirm('An upload is in progress. Cancel it and close? Your details are saved as a draft.')) return;
+      const ok = await confirm({
+        title: 'Cancel the upload?',
+        message: 'The file stops uploading. The details you saved stay as a draft.',
+        confirmLabel: 'Cancel upload', cancelLabel: 'Keep uploading',
+      });
+      if (!ok) return;
       xhrRef.current?.abort();
     }
     onClose();
@@ -462,11 +446,11 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     publishing: 'Publishing…',
   }[phase];
 
-  const fileState = form.video_url.trim() ? 'Using the video link above (choosing a file replaces it)' : videoFile
-    ? `${videoFile.file.name} · ${fmtBytes(videoFile.file.size)}${fmtDur(videoFile.duration) ? ` · ${fmtDur(videoFile.duration)}` : ''} — uploads when you save`
+  const fileState = form.video_url.trim() ? 'Using the video link above. Choosing a file replaces it.' : videoFile
+    ? `${videoFile.file.name}, ${fmtBytes(videoFile.file.size)}${fmtDur(videoFile.duration) ? `, ${fmtDur(videoFile.duration)}` : ''}. It uploads when you save.`
     : video?.has_video
-      ? `Uploaded · ${fmtBytes(video.file_size_bytes)}${fmtDur(video.duration_seconds) ? ` · ${fmtDur(video.duration_seconds)}` : ''}`
-      : video?.upload_pending ? 'Previous upload did not finish — choose the file again' : 'No file chosen';
+      ? `Uploaded, ${fmtBytes(video.file_size_bytes)}${fmtDur(video.duration_seconds) ? `, ${fmtDur(video.duration_seconds)}` : ''}`
+      : video?.upload_pending ? 'The last upload didn’t finish. Choose the file again.' : 'No file chosen';
 
   return (
     <Modal
@@ -477,13 +461,13 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
       size="lg"
       footer={
         <>
-          <button onClick={close} className="btn-ghost">{busy ? 'Cancel upload' : 'Close'}</button>
-          <button onClick={() => save(false)} disabled={busy} className="btn-soft">
+          <button type="button" onClick={close} className="btn-ghost">{busy ? 'Cancel upload' : 'Close'}</button>
+          <button type="button" onClick={() => save(false)} disabled={busy} className="btn-ghost">
             {video?.published ? 'Save changes' : 'Save as draft'}
           </button>
           {!video?.published && (
-            <button onClick={() => save(true)} disabled={busy} className="btn-primary">
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Save & publish
+            <button type="button" onClick={() => save(true)} disabled={busy} className="btn-primary">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />} Save and publish
             </button>
           )}
         </>
@@ -491,33 +475,33 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
     >
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {failure && (
-          <div className={`sm:col-span-2 flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-sm ring-1 ${
-            failure.cancelled ? 'bg-zinc-50 text-zinc-700 ring-zinc-200' : 'bg-red-50 text-red-700 ring-red-200'}`}>
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div role="alert" className={`sm:col-span-2 flex items-start gap-2.5 rounded-md border px-3.5 py-2.5 text-[13px] ${
+            failure.cancelled ? 'border-zinc-200 bg-zinc-50 text-zinc-700' : 'border-red-200 bg-red-50 text-red-700'}`}>
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <div className="flex-1">{failure.message}</div>
-            <button onClick={() => save(failure.publish)} disabled={busy} className="btn-ghost text-xs">Retry</button>
+            <button type="button" onClick={() => save(failure.publish)} disabled={busy} className="btn-ghost btn-sm">Retry</button>
           </div>
         )}
 
-        <Field label="Title *" error={errors.title} count={`${form.title.length}/${LIMITS.title}`} span>
-          <input className="input" value={form.title} maxLength={LIMITS.title} disabled={busy}
-            onChange={(e) => set('title', e.target.value)} placeholder="e.g. David and Goliath" />
+        <Field id="vid-title" label="Title" error={errors.title} count={`${form.title.length}/${LIMITS.title}`} span>
+          <input id="vid-title" className="input" value={form.title} maxLength={LIMITS.title} disabled={busy}
+            onChange={(e) => set('title', e.target.value)} placeholder="David and Goliath" />
         </Field>
-        <Field label="Description" error={errors.description} count={`${form.description.length}/${LIMITS.description}`} span>
-          <textarea className="input min-h-[96px]" value={form.description} maxLength={LIMITS.description} disabled={busy}
+        <Field id="vid-description" label="Description" error={errors.description} count={`${form.description.length}/${LIMITS.description}`} span>
+          <textarea id="vid-description" className="input min-h-[96px]" value={form.description} maxLength={LIMITS.description} disabled={busy}
             onChange={(e) => set('description', e.target.value)} placeholder="What will children learn from this video?" />
         </Field>
-        <Field label="Bible reference" error={errors.bible_reference}>
-          <input className="input" value={form.bible_reference} maxLength={LIMITS.bible_reference} disabled={busy}
-            onChange={(e) => set('bible_reference', e.target.value)} placeholder="e.g. 1 Samuel 17:1–50" />
+        <Field id="vid-ref" label="Bible reference" error={errors.bible_reference}>
+          <input id="vid-ref" className="input" value={form.bible_reference} maxLength={LIMITS.bible_reference} disabled={busy}
+            onChange={(e) => set('bible_reference', e.target.value)} placeholder="1 Samuel 17:1–50" />
         </Field>
-        <Field label="Age group" error={errors.age_group}>
-          <select className="input" value={form.age_group} disabled={busy} onChange={(e) => set('age_group', e.target.value)}>
+        <Field id="vid-age" label="Age group" error={errors.age_group}>
+          <select id="vid-age" className="input" value={form.age_group} disabled={busy} onChange={(e) => set('age_group', e.target.value)}>
             {(meta?.age_groups || Object.keys(AGE_LABELS)).map((a) => <option key={a} value={a}>{AGE_LABELS[a] || a}</option>)}
           </select>
         </Field>
-        <Field label="Category *" error={errors.category} span>
-          <input className="input" list="video-category-options" value={form.category} maxLength={LIMITS.category} disabled={busy}
+        <Field id="vid-category" label="Category" error={errors.category} span>
+          <input id="vid-category" className="input" list="video-category-options" value={form.category} maxLength={LIMITS.category} disabled={busy}
             onChange={(e) => set('category', e.target.value)} placeholder="Pick a suggestion or type your own" />
           <datalist id="video-category-options">
             {suggestions.map((c) => <option key={c} value={c} />)}
@@ -525,9 +509,9 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
           {suggestions.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {suggestions.map((c) => (
-                <button key={c} type="button" disabled={busy} onClick={() => set('category', c)}
-                  className={`rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${
-                    form.category === c ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-zinc-600 ring-zinc-200 hover:bg-zinc-50'}`}>
+                <button key={c} type="button" disabled={busy} onClick={() => set('category', c)} aria-pressed={form.category === c}
+                  className={`rounded-full border px-2.5 py-1 text-[12px] font-medium ${
+                    form.category === c ? 'border-brand-600 bg-brand-600 text-[#fff]' : 'border-zinc-200 bg-raised text-zinc-600 hover:bg-zinc-50'}`}>
                   {c}
                 </button>
               ))}
@@ -535,32 +519,32 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
           )}
         </Field>
 
-        <Field label="Video link (YouTube, Vimeo or a direct .mp4 link)" error={errors.video_url} span>
-          <input className="input" value={form.video_url} disabled={busy || !!videoFile} inputMode="url" maxLength={500}
+        <Field id="vid-url" label="Video link" error={errors.video_url} span>
+          <input id="vid-url" type="url" aria-describedby="vid-url-hint" className="input" value={form.video_url} disabled={busy || !!videoFile} inputMode="url" maxLength={500}
             onChange={(e) => set('video_url', e.target.value)} placeholder="https://www.youtube.com/watch?v=…" />
-          <p className="mt-1 text-xs text-zinc-500">Paste a link to publish without uploading — or leave this empty and upload a file below.</p>
+          <p id="vid-url-hint" className="mt-1 text-[12px] text-zinc-500">A YouTube, Vimeo or direct .mp4 link publishes without an upload. Or leave it empty and upload a file below.</p>
         </Field>
 
-        <Field label={`Or upload a video file (MP4 or MOV, max ${fmtBytes(limits.video)})`} error={errors.file} span>
-          <label className={`flex cursor-pointer items-center gap-3 rounded-lg bg-zinc-25 px-3 py-3 ring-1 ring-zinc-200 hover:bg-zinc-50 ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-            <Film className="h-5 w-5 shrink-0 text-brand-600" />
-            <span className="flex-1 text-sm text-zinc-700">{fileState}</span>
-            <span className="btn-soft text-xs">{videoFile || video?.has_video ? 'Replace' : 'Choose file'}</span>
-            <input type="file" className="hidden" accept={limits.videoTypes.join(',')}
+        <Field label={`Or upload a video file: MP4 or MOV, up to ${fmtBytes(limits.video)}`} error={errors.file} span>
+          <label className={`flex cursor-pointer items-center gap-3 rounded-md border border-dashed border-zinc-300 px-3 py-3 hover:bg-zinc-50 focus-within:ring-2 focus-within:ring-brand-500 ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+            <Film className="h-5 w-5 shrink-0 text-brand-600" aria-hidden="true" />
+            <span className="flex-1 text-[13px] text-zinc-700">{fileState}</span>
+            <span className="btn-ghost btn-sm">{videoFile || video?.has_video ? 'Replace' : 'Choose file'}</span>
+            <input type="file" className="sr-only" accept={limits.videoTypes.join(',')}
               onChange={(e) => { onVideo(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
         </Field>
 
-        <Field label="Thumbnail (optional, 16:9 image)" span>
+        <Field label="Thumbnail: a 16:9 image (optional)" span>
           <div className="flex items-center gap-3">
-            <div className="aspect-video w-36 shrink-0 overflow-hidden rounded-md bg-zinc-100 ring-1 ring-zinc-200">
+            <div className="aspect-video w-36 shrink-0 overflow-hidden rounded-md border border-zinc-200 bg-zinc-100">
               {thumbPreview || video?.thumbnail_url
                 ? <img src={thumbPreview || video.thumbnail_url} alt="" className="h-full w-full object-cover" />
-                : <div className="flex h-full items-center justify-center text-zinc-300"><ImageIcon className="h-6 w-6" /></div>}
+                : <div className="flex h-full items-center justify-center text-zinc-400"><ImageIcon className="h-6 w-6" aria-hidden="true" /></div>}
             </div>
-            <label className={`btn-soft cursor-pointer text-xs ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+            <label className={`btn-ghost btn-sm cursor-pointer focus-within:ring-2 focus-within:ring-brand-500 ${busy ? 'pointer-events-none opacity-60' : ''}`}>
               {thumbPreview || video?.thumbnail_url ? 'Change image' : 'Choose image'}
-              <input type="file" className="hidden" accept={limits.imageTypes.join(',')}
+              <input type="file" className="sr-only" accept={limits.imageTypes.join(',')}
                 onChange={(e) => { onThumb(e.target.files?.[0]); e.target.value = ''; }} />
             </label>
           </div>
@@ -568,7 +552,7 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
 
         {busy && (
           <div className="sm:col-span-2" role="status" aria-live="polite">
-            <div className="mb-1.5 text-sm font-semibold text-zinc-700">{phaseText}</div>
+            <div className="mb-1.5 text-[13px] font-medium text-zinc-700">{phaseText}</div>
             {(phase === 'video' || phase === 'thumbnail') && (
               <div className="h-2 overflow-hidden rounded-full bg-zinc-100">
                 <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
@@ -581,15 +565,15 @@ function VideoModal({ initial, meta, req, toast, onClose, onChanged }) {
   );
 }
 
-function Field({ label, error, count, span, children }) {
+function Field({ id, label, error, count, span, children }) {
   return (
     <div className={span ? 'sm:col-span-2' : ''}>
       <div className="flex items-baseline justify-between">
-        <label className="label">{label}</label>
-        {count && <span className="text-[11px] text-zinc-400">{count}</span>}
+        {id ? <label htmlFor={id} className="label">{label}</label> : <div className="label">{label}</div>}
+        {count && <span className="tabular text-[12px] text-zinc-500">{count}</span>}
       </div>
       {children}
-      {error && <p className="mt-1 text-xs font-semibold text-red-600">{error}</p>}
+      {error && <p role="alert" className="mt-1 text-[12px] font-medium text-red-600">{error}</p>}
     </div>
   );
 }
@@ -602,14 +586,14 @@ function PreviewModal({ video, req, onClose }) {
     let cancelled = false;
     req(`/api/admin/videos/${video.id}/playback`)
       .then((d) => !cancelled && setState({ url: d.url, source: d.source }))
-      .catch((e) => !cancelled && setState({ error: e.message || 'Could not load the video.' }));
+      .catch((e) => !cancelled && setState({ error: e.message || 'The video could not be loaded.' }));
     return () => { cancelled = true; };
   }, [req, video.id]);
 
   return (
     <Modal open onClose={onClose} title={video.title} sub={statusOf(video)[0]} size="xl">
       {state.loading && <div className="flex aspect-video items-center justify-center rounded-lg bg-black"><Loader2 className="h-8 w-8 animate-spin text-white" /></div>}
-      {state.error && <div className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</div>}
+      {state.error && <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700">{state.error}</div>}
       {state.url && (state.source === 'youtube' || state.source === 'vimeo') && (
         <iframe src={state.url} title={video.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="aspect-video w-full rounded-lg bg-black" />
       )}

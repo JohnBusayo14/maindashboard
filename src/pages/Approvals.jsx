@@ -1,394 +1,181 @@
+// pages/Approvals.jsx
+// ─────────────────────────────────────────────────────────────────────────────
+// People › Approvals: churches that signed up on their own wait here. Approve
+// emails the church admin their admin token and invite code and moves the
+// church to Churches; Reject asks for a reason and emails it. A rejected
+// application can still be approved later. The line at the top says whether
+// those emails will go out.
+// Backend: routes/churchAdmin.js (/api/admin/church-applications*).
+// ─────────────────────────────────────────────────────────────────────────────
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Check, X, RefreshCcw, ShieldCheck, Mail, Send, AlertTriangle,
-  CheckCircle2, Sparkles, ChevronDown, ChevronUp,
-} from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Check, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
 import { useToast } from '../components/Toast.jsx';
-import Badge from '../components/Badge.jsx';
+import Modal from '../components/Modal.jsx';
+import PageHeader, { Page } from '../components/ui/PageHeader.jsx';
+import Tabs from '../components/ui/Tabs.jsx';
+import DataTable from '../components/ui/DataTable.jsx';
+import StatusBadge from '../components/ui/StatusBadge.jsx';
+import { useConfirm } from '../components/ui/ConfirmDialog.jsx';
+import { usePending } from '../components/ui/pending.jsx';
+import { fmtDate, timeAgo } from '../components/ui/format.js';
+import { MailStatusLine } from '../components/MailHealth.jsx';
 
-const fmtDate = (d) =>
-  d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+const STATUSES = ['pending', 'approved', 'rejected', 'all'];
+const LABEL = { pending: 'Pending', approved: 'Approved', rejected: 'Rejected', all: 'All' };
+// The server's mail errors end in a full stop already.
+const why = (mail) => String(mail?.error || 'unknown reason').replace(/\.+$/, '');
 
-const TABS = [
-  { v: 'pending',  label: 'Pending'  },
-  { v: 'approved', label: 'Approved' },
-  { v: 'rejected', label: 'Rejected' },
-  { v: 'all',      label: 'All'      },
-];
+const EMPTY = {
+  pending: ['Nothing waiting', 'New church sign-ups appear here for you to approve.'],
+  approved: ['No approved applications', 'Churches you approve appear here and on Churches.'],
+  rejected: ['No rejected applications', 'Applications you reject appear here, with the reason.'],
+  all: ['No applications yet', 'Churches that sign up on their own appear here.'],
+};
 
 export default function Approvals() {
   const { api, key } = useAuth();
   const req   = useMemo(() => makeReq(api, key), [api, key]);
   const toast = useToast();
+  const confirm = useConfirm();
+  const pending = usePending();
+  const [params, setParams] = useSearchParams();
+  const status = STATUSES.includes(params.get('status')) ? params.get('status') : 'pending';
 
-  const [tab, setTab]         = useState('pending');
   const [rows, setRows]       = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState('');
+  const [busy, setBusy]       = useState(null);   // id being approved
+  const [rejecting, setRejecting] = useState(null);
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setError('');
     try {
-      const data = await req(`/api/admin/church-applications?status=${tab}`);
+      const data = await req(`/api/admin/church-applications?status=${status}`);
       setRows(data?.applications || []);
     } catch (e) {
-      if (e.status === 404) {
-        toast.error('Backend missing church-applications endpoint — redeploy required.');
-      } else {
-        toast.error(e.message || 'Failed to load applications.');
-      }
       setRows([]);
+      setError(e.status === 404 ? 'The server doesn’t have church applications. Deploy the backend first.' : (e.message || 'Check the connection and try again.'));
     } finally {
       setLoading(false);
     }
-  }, [req, tab, toast]);
-
+  }, [req, status]);
   useEffect(() => { load(); }, [load]);
 
-  const onApprove = async (c) => {
-    if (!confirm(`Approve "${c.name}" and send the credentials email?`)) return;
+  const done = () => { load(); pending.refresh?.(); };
+
+  const approve = async (c) => {
+    if (!(await confirm({
+      title: `Approve ${c.name}?`,
+      message: `${c.admin_email} gets an email with the church’s admin token and invite code, and the church can sign in to its dashboard.`,
+      confirmLabel: 'Approve church', danger: false,
+    }))) return;
+    setBusy(c.id);
     try {
       const d = await req(`/api/admin/church-applications/${c.id}/approve`, 'POST');
       const name = d.church?.name || c.name;
-      if (d.mail?.ok) {
-        toast.success(`Approved ${name}. Confirmation email sent to ${c.admin_email}.`);
-      } else {
-        toast.error(
-          `Approved ${name}, but email FAILED to send: ${d.mail?.error || 'unknown reason'}. ` +
-          `Check the Mail Test panel (/api/admin/mail-test) to debug.`
-        );
-      }
-      load();
-    } catch (e) {
-      toast.error(e.message || 'Approve failed.');
-    }
+      if (d.mail?.ok) toast.success(`${name} approved. The email went to ${c.admin_email}.`);
+      else toast.error(`${name} approved, but the email wasn’t sent: ${why(d.mail)}. Open Details above to check the email setup.`);
+      done();
+    } catch (e) { toast.error(e.message || 'The church could not be approved.'); }
+    finally { setBusy(null); }
   };
 
-  const onReject = async (c) => {
-    const reason = prompt('Reason for rejection (optional, shown to the applicant on next login):', '');
-    if (reason === null) return;
-    try {
-      const d = await req(`/api/admin/church-applications/${c.id}/reject`, 'POST', { reason });
-      if (d.mail?.ok) {
-        toast.success(`Rejected ${c.name}. Notification email sent.`);
-      } else {
-        toast.error(
-          `Rejected ${c.name}, but email FAILED to send: ${d.mail?.error || 'unknown reason'}.`
-        );
-      }
-      load();
-    } catch (e) {
-      toast.error(e.message || 'Reject failed.');
-    }
-  };
-
-  return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Churches</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Church approvals</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Self-service church signups land here. Approving sends the admin token by email.
-          </p>
-        </div>
-        <button onClick={load} className="btn-ghost" disabled={loading}>
-          <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
+  const decision = (c) => (c.approval_status === 'approved' ? null : (
+    <div className="flex gap-1.5 sm:justify-end">
+      {c.approval_status === 'pending' && (
+        <button type="button" className="btn-ghost btn-sm" onClick={() => setRejecting(c)} disabled={busy === c.id} aria-label={`Reject ${c.name}`}>
+          <X className="h-3.5 w-3.5" /> Reject
         </button>
-      </div>
-
-      {/* Tabs */}
-      <div className="mb-4 flex rounded-lg ring-1 ring-zinc-200 bg-white p-0.5 text-sm w-fit">
-        {TABS.map((t) => (
-          <button
-            key={t.v}
-            onClick={() => setTab(t.v)}
-            className={`rounded-md px-3 py-1 font-semibold transition ${
-              tab === t.v ? 'bg-zinc-100 text-ink' : 'text-zinc-500 hover:text-ink'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Mail health card — surfaces the Resend probe so admins can confirm
-          the approval/rejection emails will actually deliver before they
-          act on a pending application. */}
-      <MailHealthCard req={req} toast={toast} />
-
-      <div className="card overflow-hidden">
-        {loading ? (
-          <div className="p-6"><Skeleton lines={5} /></div>
-        ) : rows.length === 0 ? (
-          <div className="py-16 text-center">
-            <ShieldCheck className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">No {tab} applications.</div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-zinc-25">
-                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="px-5 py-2.5">Church</th>
-                  <th className="px-5 py-2.5">Contact</th>
-                  <th className="px-5 py-2.5">Email</th>
-                  <th className="px-5 py-2.5">Phone</th>
-                  <th className="px-5 py-2.5">Submitted</th>
-                  <th className="px-5 py-2.5">Status</th>
-                  <th className="px-5 py-2.5 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {rows.map((c) => (
-                  <tr key={c.id} className="hover:bg-zinc-25 align-top">
-                    <td className="px-5 py-2.5">
-                      <div className="font-semibold text-ink">{c.name}</div>
-                      {c.location && <div className="mt-0.5 text-[11px] text-zinc-500">{c.location}</div>}
-                    </td>
-                    <td className="px-5 py-2.5 text-zinc-700">{c.contact_name || '—'}</td>
-                    <td className="px-5 py-2.5 text-zinc-700">{c.admin_email}</td>
-                    <td className="px-5 py-2.5 text-zinc-500">{c.phone || '—'}</td>
-                    <td className="px-5 py-2.5 text-zinc-500 tabular">{fmtDate(c.created_at)}</td>
-                    <td className="px-5 py-2.5">
-                      {c.approval_status === 'approved' && <Badge variant="green">Approved</Badge>}
-                      {c.approval_status === 'pending'  && <Badge variant="amber">Pending</Badge>}
-                      {c.approval_status === 'rejected' && (
-                        <Badge variant="red" className="cursor-help" >
-                          <span title={c.rejected_reason || ''}>Rejected</span>
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-5 py-2.5">
-                      <div className="flex items-center justify-end gap-1">
-                        {c.approval_status === 'pending' && (
-                          <>
-                            <button onClick={() => onApprove(c)} className="btn-soft text-xs !bg-emerald-50 !text-emerald-700 hover:!bg-emerald-100">
-                              <Check className="h-3.5 w-3.5" /> Approve
-                            </button>
-                            <button onClick={() => onReject(c)} className="btn-soft text-xs !bg-red-50 !text-red-700 hover:!bg-red-100">
-                              <X className="h-3.5 w-3.5" /> Reject
-                            </button>
-                          </>
-                        )}
-                        {c.approval_status === 'rejected' && (
-                          <button onClick={() => onApprove(c)} className="btn-soft text-xs !bg-emerald-50 !text-emerald-700 hover:!bg-emerald-100">
-                            <Check className="h-3.5 w-3.5" /> Re-approve
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Skeleton({ lines = 4 }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-3 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Mail health — collapsible card. Probes /api/admin/mail-test on mount,
-// shows whether Resend is ready, lets the admin send a one-shot test email
-// to confirm delivery without leaving the page.
-// ─────────────────────────────────────────────────────────────────────────────
-function MailHealthCard({ req, toast }) {
-  const [open,    setOpen]    = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [probe,   setProbe]   = useState(null);
-  const [to,      setTo]      = useState('');
-  const [sending, setSending] = useState(false);
-  const [lastSend,setLastSend]= useState(null); // { ok, id?, error?, to, at }
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await req('/api/admin/mail-test');
-      setProbe(data);
-    } catch (e) {
-      setProbe({ ok: false, error: e.message || 'Failed to reach mail-test endpoint.' });
-    } finally {
-      setLoading(false);
-    }
-  }, [req]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const onSend = async () => {
-    const recipient = to.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
-      toast.error('Enter a valid recipient email.');
-      return;
-    }
-    setSending(true);
-    try {
-      const data = await req('/api/admin/mail-test', 'POST', { to: recipient });
-      setLastSend({ ...data, at: Date.now() });
-      if (data.ok) toast.success(`Test email queued at Resend (id: ${data.id?.slice(0, 8) || '…'}).`);
-      else toast.error(data.error || 'Resend rejected the test send.');
-    } catch (e) {
-      setLastSend({ ok: false, error: e.message, to: recipient, at: Date.now() });
-      toast.error(e.message || 'Mail-test endpoint failed.');
-    } finally {
-      setSending(false);
-    }
-  };
-
-  const ready = probe?.ready;
-  const headerVariant =
-    loading           ? { bg: 'bg-zinc-100',     ring: 'ring-zinc-200',     fg: 'text-zinc-600',     icon: Mail,           label: 'Checking…' }
-    : !probe?.ok      ? { bg: 'bg-red-50',       ring: 'ring-red-200',      fg: 'text-red-700',      icon: AlertTriangle,  label: 'Probe failed' }
-    : ready           ? { bg: 'bg-emerald-50',   ring: 'ring-emerald-200',  fg: 'text-emerald-700',  icon: CheckCircle2,   label: 'Mail ready' }
-                      : { bg: 'bg-amber-50',     ring: 'ring-amber-200',    fg: 'text-amber-700',    icon: AlertTriangle,  label: 'Needs attention' };
-  const HeaderIcon = headerVariant.icon;
-
-  return (
-    <div className={`mb-4 rounded-xl ring-1 ${headerVariant.ring} ${headerVariant.bg}`}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-      >
-        <div className="flex items-center gap-3">
-          <HeaderIcon className={`h-4 w-4 ${headerVariant.fg}`} />
-          <div>
-            <div className={`text-[11px] font-bold uppercase tracking-wider ${headerVariant.fg}`}>
-              Mail health · Resend
-            </div>
-            <div className="mt-0.5 text-[13px] font-semibold text-ink">
-              {loading
-                ? 'Probing Resend configuration…'
-                : !probe?.ok
-                  ? (probe?.error || 'Could not reach the mail-test endpoint.')
-                  : ready
-                    ? `Sending from ${probe.from_address}`
-                    : (probe.hints?.[0] || 'Configuration incomplete — expand for details.')}
-            </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`hidden sm:inline rounded-md px-2 py-0.5 text-[11px] font-bold ${headerVariant.fg} bg-white/70`}>
-            {headerVariant.label}
-          </span>
-          {open
-            ? <ChevronUp className="h-4 w-4 text-zinc-500" />
-            : <ChevronDown className="h-4 w-4 text-zinc-500" />}
-        </div>
-      </button>
-
-      {open && (
-        <div className="space-y-4 border-t border-white/60 px-4 py-4">
-          {/* Diagnostic grid */}
-          {probe?.ok && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Diag label="API key"        value={probe.resend_configured ? probe.api_key_prefix : '— missing —'} ok={probe.resend_configured} />
-              <Diag label="MAIL_FROM"      value={probe.mail_from} ok={!probe.sandbox} />
-              <Diag label="From domain"    value={probe.from_domain || '—'} ok={!probe.sandbox} />
-              <Diag
-                label="Domain status"
-                value={
-                  probe.domain_status?.restricted
-                    ? 'Send-only key (cannot list domains)'
-                    : (probe.domain_status?.domains || []).length
-                      ? (probe.domain_status.domains.find((d) => d.name === probe.from_domain)?.status || '— not found —')
-                      : (probe.domain_status?.error || 'No domains configured')
-                }
-                ok={
-                  probe.domain_status?.restricted
-                  || (probe.domain_status?.domains || []).find((d) => d.name === probe.from_domain)?.status === 'verified'
-                }
-              />
-            </div>
-          )}
-
-          {/* Hints */}
-          {!!probe?.hints?.length && (
-            <ul className="space-y-1.5 rounded-lg bg-white/80 p-3 ring-1 ring-zinc-200">
-              {probe.hints.map((h, i) => (
-                <li key={i} className="flex items-start gap-2 text-[12.5px] text-zinc-700">
-                  <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-                  {h}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {/* Send-test row */}
-          <div className="rounded-lg bg-white/80 p-3 ring-1 ring-zinc-200">
-            <div className="mb-2 flex items-center gap-2">
-              <Sparkles className="h-3.5 w-3.5 text-brand-600" />
-              <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                Send test email
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="email"
-                value={to}
-                onChange={(e) => setTo(e.target.value)}
-                placeholder="recipient@example.com"
-                className="min-w-[220px] flex-1 rounded-lg ring-1 ring-zinc-200 bg-white px-3 py-2 text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
-              />
-              <button
-                onClick={onSend}
-                disabled={sending || !to}
-                className="btn-primary disabled:opacity-50 disabled:shadow-none"
-              >
-                {sending
-                  ? <><RefreshCcw className="h-3.5 w-3.5 animate-spin" /> Sending…</>
-                  : <><Send className="h-3.5 w-3.5" /> Send test</>}
-              </button>
-              <button onClick={load} className="btn-ghost" disabled={loading || sending}>
-                <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} /> Re-probe
-              </button>
-            </div>
-
-            {lastSend && (
-              <div className={`mt-3 rounded-md px-3 py-2 text-[12.5px] ring-1 ${
-                lastSend.ok
-                  ? 'bg-emerald-50 ring-emerald-200 text-emerald-800'
-                  : 'bg-red-50 ring-red-200 text-red-800'
-              }`}>
-                {lastSend.ok
-                  ? <>✓ Sent to <code>{lastSend.to}</code> · Resend id <code>{lastSend.id}</code></>
-                  : <>✕ Could not send to <code>{lastSend.to}</code> — {lastSend.error || 'unknown error'}</>}
-              </div>
-            )}
-
-            {probe?.sandbox && (
-              <div className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-[12px] text-amber-800 ring-1 ring-amber-200">
-                <strong>Heads-up:</strong> the sandbox sender only delivers to the email address tied to the Resend account.
-                Any other recipient will return <code>You can only send testing emails to your own email address</code>.
-              </div>
-            )}
-          </div>
-        </div>
       )}
+      <button type="button" className="btn-primary btn-sm" onClick={() => approve(c)} disabled={busy === c.id} aria-label={`Approve ${c.name}`}>
+        <Check className="h-3.5 w-3.5" /> {busy === c.id ? 'Approving…' : c.approval_status === 'rejected' ? 'Approve now' : 'Approve'}
+      </button>
     </div>
+  ));
+
+  const columns = [
+    { id: 'name', header: 'Church', sortValue: (c) => c.name, cell: (c) => (
+      <div className="min-w-0">
+        <div className="truncate font-medium text-ink">{c.name}</div>
+        <div className="truncate text-[12px] text-zinc-500">{c.location || 'No location given'}</div>
+        {c.approval_status !== 'approved' && <div className="mt-2 sm:hidden">{decision(c)}</div>}
+      </div>
+    ) },
+    { id: 'contact', header: 'Contact', hideBelow: 'md', sortValue: (c) => c.contact_name, cell: (c) => (
+      <div className="min-w-0">
+        <div className="truncate text-zinc-700">{c.contact_name || <span className="text-zinc-400">No name</span>}</div>
+        <div className="truncate text-[12px] text-zinc-500">{[c.admin_email, c.phone].filter(Boolean).join(', ')}</div>
+      </div>
+    ) },
+    { id: 'sent', header: 'Sent', hideBelow: 'sm', sortValue: (c) => c.created_at, cell: (c) => (
+      <time dateTime={c.created_at} title={fmtDate(c.created_at)} className="whitespace-nowrap text-zinc-600">{timeAgo(c.created_at)}</time>
+    ) },
+    { id: 'status', header: 'Status', hideable: false, cell: (c) => (
+      <div className="min-w-0">
+        <StatusBadge status={c.approval_status} />
+        {c.approval_status === 'rejected' && c.rejected_reason && <div className="mt-0.5 max-w-[220px] truncate text-[12px] text-zinc-500" title={c.rejected_reason}>{c.rejected_reason}</div>}
+        {c.approval_status === 'approved' && c.approved_at && <div className="mt-0.5 text-[12px] text-zinc-500">{fmtDate(c.approved_at)}</div>}
+      </div>
+    ) },
+    { id: 'actions', header: <span className="sr-only">Decision</span>, hideable: false, hideBelow: 'sm', align: 'right', cell: decision },
+  ];
+
+  const count = pending.counts?.applications;
+  return (
+    <Page>
+      <PageHeader title="Approvals" description="Churches that signed up on their own wait here until you approve them.">
+        <Tabs label="Application status" value={status}
+          onChange={(v) => setParams(v === 'pending' ? {} : { status: v }, { replace: true })}
+          tabs={STATUSES.map((s) => ({ id: s, label: LABEL[s], count: s === 'pending' && count ? count : undefined }))} />
+      </PageHeader>
+
+      <MailStatusLine req={req} toast={toast} what="Approval emails" />
+
+      <DataTable key={status} label={`${LABEL[status]} church applications`} columns={columns} rows={rows} loading={loading} error={error} onRetry={load}
+        searchText={(c) => `${c.name} ${c.location || ''} ${c.contact_name || ''} ${c.admin_email || ''} ${c.phone || ''}`}
+        searchPlaceholder="Search church, contact or email" initialSort={{ id: 'sent', dir: 'desc' }}
+        empty={{ icon: ShieldCheck, title: EMPTY[status][0], description: EMPTY[status][1] }} />
+
+      {rejecting && (
+        <RejectModal church={rejecting} req={req} toast={toast} onClose={() => setRejecting(null)}
+          onDone={() => { setRejecting(null); done(); }} />
+      )}
+    </Page>
   );
 }
 
-function Diag({ label, value, ok }) {
+function RejectModal({ church, req, toast, onClose, onDone }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const d = await req(`/api/admin/church-applications/${church.id}/reject`, 'POST', { reason: reason.trim() });
+      if (d.mail?.ok) toast.success(`${church.name} rejected. ${church.admin_email} was emailed.`);
+      else toast.error(`${church.name} rejected, but the email wasn’t sent: ${why(d.mail)}.`);
+      onDone();
+    } catch (err) { toast.error(err.message || 'The application could not be rejected.'); }
+    finally { setBusy(false); }
+  };
   return (
-    <div className="rounded-md bg-white/80 px-3 py-2 ring-1 ring-zinc-200">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">{label}</div>
-      <div className={`mt-0.5 truncate text-[12.5px] font-semibold ${ok ? 'text-emerald-700' : 'text-amber-700'}`}>
-        {String(value)}
-      </div>
-    </div>
+    <Modal open onClose={onClose} size="md" title={`Reject ${church.name}?`} sub={`${church.admin_email} gets an email saying so.`}
+      footer={(
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" form="reject-form" className="btn-danger" disabled={busy}>{busy ? 'Rejecting…' : 'Reject application'}</button>
+        </>
+      )}>
+      <form id="reject-form" onSubmit={submit}>
+        <label htmlFor="reject-reason" className="label">Reason (optional)</label>
+        <textarea id="reject-reason" className="input min-h-[96px]" value={reason} onChange={(e) => setReason(e.target.value)}
+          placeholder="For example: We couldn’t confirm this is a GOFAMINT assembly." data-autofocus aria-describedby="reject-hint" />
+        <p id="reject-hint" className="mt-1.5 text-[12px] text-zinc-500">It’s in the email, and the church sees it when it tries to sign in. You can still approve it later.</p>
+      </form>
+    </Modal>
   );
 }

@@ -1,182 +1,84 @@
+// pages/Leaderboard.jsx
+// ─────────────────────────────────────────────────────────────────────────────
+// Engagement › Leaderboard: the top 100 Sunday School learners, ranked by quiz
+// points (their best score on each lesson, added up). Read-only: points come
+// from the app. Backend: GET /api/leaderboard?limit=100 (routes/lessons.js).
+// ─────────────────────────────────────────────────────────────────────────────
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Trophy, RefreshCcw, Crown, Search } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { useAuth } from '../auth.jsx';
 import { makeReq } from '../api.js';
-import { useToast } from '../components/Toast.jsx';
+import PageHeader, { Page } from '../components/ui/PageHeader.jsx';
+import DataTable from '../components/ui/DataTable.jsx';
+import { fmtDateTime, fmtNumber, timeAgo } from '../components/ui/format.js';
 
-const fmtRel = (d) => {
-  if (!d) return '—';
-  const diff = (Date.now() - new Date(d).getTime()) / 1000;
-  if (diff < 60)         return 'just now';
-  if (diff < 3600)       return `${Math.floor(diff / 60)} min ago`;
-  if (diff < 86400)      return `${Math.floor(diff / 3600)} hr ago`;
-  if (diff < 2592000)    return `${Math.floor(diff / 86400)} d ago`;
-  return new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' });
-};
-
-const RANK_BG = {
-  1: 'bg-amber-400 text-white',
-  2: 'bg-zinc-300 text-ink',
-  3: 'bg-amber-700 text-white',
+// The top three get a coloured rank, like a medal.
+const MEDAL = {
+  1: 'bg-amber-100 text-amber-800 border-amber-300',
+  2: 'bg-zinc-100 text-zinc-700 border-zinc-300',
+  3: 'bg-amber-50 text-amber-700 border-amber-200',
 };
 
 export default function Leaderboard() {
   const { api, key } = useAuth();
-  const req   = useMemo(() => makeReq(api, key), [api, key]);
-  const toast = useToast();
+  const req = useMemo(() => makeReq(api, key), [api, key]);
 
   const [rows, setRows]       = useState([]);
   const [loading, setLoading] = useState(true);
-  const [q, setQ]             = useState('');
+  const [error, setError]     = useState('');
 
   const load = useCallback(async () => {
-    setLoading(true);
+    setLoading(true); setError('');
     try {
       const data = await req('/api/leaderboard?limit=100');
-      setRows(Array.isArray(data) ? data : []);
+      setRows((Array.isArray(data) ? data : []).map((r) => ({
+        ...r, rank: Number(r.rank), total_points: Number(r.total_points) || 0, lessons_completed: Number(r.lessons_completed) || 0,
+      })));
     } catch (e) {
-      toast.error(e.message || 'Failed to load leaderboard.');
+      setError(e.message || 'Check the connection and try again.');
     } finally {
       setLoading(false);
     }
-  }, [req, toast]);
-
+  }, [req]);
   useEffect(() => { load(); }, [load]);
 
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter(
-      (r) => r.email?.toLowerCase().includes(term) || r.display_name?.toLowerCase().includes(term),
-    );
-  }, [rows, q]);
+  const name = (r) => r.display_name || r.email.split('@')[0];
 
-  const podium = rows.slice(0, 3);
+  const columns = [
+    { id: 'rank', header: 'Rank', hideable: false, sortValue: (r) => r.rank, cell: (r) => (
+      <span className={`inline-flex h-7 min-w-7 items-center justify-center rounded-full border px-1.5 text-[12px] font-semibold tabular ${MEDAL[r.rank] || 'border-transparent text-zinc-600'}`}>
+        {r.rank}
+      </span>
+    ) },
+    { id: 'learner', header: 'Learner', hideable: false, sortValue: (r) => name(r).toLowerCase(), cell: (r) => (
+      <div className="flex min-w-0 items-center gap-2.5">
+        <span className="text-base" aria-hidden="true">{r.avatar_emoji || '👤'}</span>
+        <div className="min-w-0 max-w-[240px]">
+          <div className="truncate font-medium text-ink">{name(r)}</div>
+          <div className="truncate text-[12px] text-zinc-500">{r.email}</div>
+        </div>
+      </div>
+    ) },
+    { id: 'church', header: 'Church', hideBelow: 'lg', sortValue: (r) => r.church || null, cell: (r) => (
+      r.church ? <span className="block max-w-[200px] truncate text-zinc-700" title={r.church}>{r.church}</span> : <span className="text-zinc-400">—</span>
+    ) },
+    { id: 'points', header: 'Points', align: 'right', sortValue: (r) => r.total_points, cell: (r) => <span className="font-semibold tabular text-ink">{fmtNumber(r.total_points)}</span> },
+    { id: 'lessons', header: 'Lessons', align: 'right', hideBelow: 'sm', sortValue: (r) => r.lessons_completed, cell: (r) => <span className="tabular text-zinc-700">{fmtNumber(r.lessons_completed)}</span> },
+    { id: 'active', header: 'Last quiz', align: 'right', hideBelow: 'md', sortValue: (r) => r.last_activity, cell: (r) => (
+      r.last_activity ? <time dateTime={r.last_activity} title={fmtDateTime(r.last_activity)} className="whitespace-nowrap text-zinc-600">{timeAgo(r.last_activity)}</time> : <span className="text-zinc-400">—</span>
+    ) },
+  ];
 
   return (
-    <div className="px-6 py-6 lg:px-8 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Insights</div>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink">Leaderboard</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            Top learners ranked by total quiz points. Read-only — points are awarded by the app.
-          </p>
-        </div>
-        <button onClick={load} className="btn-ghost" disabled={loading}>
-          <RefreshCcw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
-      </div>
-
-      {/* Podium */}
-      {!loading && podium.length > 0 && (
-        <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {podium.map((p, i) => (
-            <div
-              key={p.email}
-              className={`card p-4 ${i === 0 ? 'ring-2 ring-amber-300' : ''}`}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${RANK_BG[i + 1]}`}>
-                  {i === 0 ? <Crown className="h-5 w-5" /> : i + 1}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold text-ink">{p.display_name || p.email.split('@')[0]}</div>
-                  <div className="truncate text-xs text-zinc-500">{p.email}</div>
-                </div>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-100 pt-3 text-xs">
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Points</div>
-                  <div className="mt-0.5 text-lg font-bold tabular text-amber-600">⭐ {p.total_points}</div>
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Lessons</div>
-                  <div className="mt-0.5 text-lg font-bold tabular text-ink">{p.lessons_completed}</div>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Search */}
-      <div className="mb-4 flex items-center gap-3">
-        <div className="relative max-w-sm flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Search name or email…"
-            className="w-full rounded-lg ring-1 ring-zinc-200 bg-white pl-8 pr-3 py-2 text-sm placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-600/40 focus:outline-none"
-          />
-        </div>
-        <span className="text-xs text-zinc-500">{filtered.length} of {rows.length}</span>
-      </div>
-
-      {/* Full table */}
-      <div className="card overflow-hidden">
-        {loading ? (
-          <div className="p-6"><Skeleton lines={6} /></div>
-        ) : filtered.length === 0 ? (
-          <div className="py-16 text-center">
-            <Trophy className="mx-auto h-8 w-8 text-zinc-300" />
-            <div className="mt-3 text-sm font-semibold text-zinc-700">
-              {rows.length === 0 ? 'No scores yet' : 'No learners match'}
-            </div>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular">
-              <thead className="bg-zinc-25">
-                <tr className="text-left text-[11px] font-bold uppercase tracking-wider text-zinc-500">
-                  <th className="px-5 py-2.5 w-16">Rank</th>
-                  <th className="px-5 py-2.5">Learner</th>
-                  <th className="px-5 py-2.5 text-right">Points</th>
-                  <th className="px-5 py-2.5 text-right">Lessons</th>
-                  <th className="px-5 py-2.5 text-right">Last active</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {filtered.map((r) => (
-                  <tr key={r.email} className="hover:bg-zinc-25">
-                    <td className="px-5 py-2.5">
-                      <div className={`mx-auto flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${
-                        RANK_BG[r.rank] || 'bg-zinc-100 text-zinc-700'
-                      }`}>
-                        {r.rank}
-                      </div>
-                    </td>
-                    <td className="px-5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base">{r.avatar_emoji || '👤'}</span>
-                        <div className="min-w-0">
-                          <div className="truncate font-semibold text-ink">{r.display_name || r.email.split('@')[0]}</div>
-                          <div className="truncate text-[11px] text-zinc-500">{r.email}</div>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-2.5 text-right font-bold text-amber-600">⭐ {r.total_points}</td>
-                    <td className="px-5 py-2.5 text-right text-zinc-700">{r.lessons_completed}</td>
-                    <td className="px-5 py-2.5 text-right text-zinc-500">{fmtRel(r.last_activity)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Skeleton({ lines = 4 }) {
-  return (
-    <div className="flex flex-col gap-2.5">
-      {Array.from({ length: lines }).map((_, i) => (
-        <div key={i} className="h-3 w-full animate-pulse rounded bg-zinc-100" />
-      ))}
-    </div>
+    <Page>
+      <PageHeader title="Leaderboard"
+        description="The top 100 Sunday School learners, ranked by quiz points: their best score on each lesson, added up. Points come from the app, so this page is read-only." />
+      <DataTable label="Leaderboard" columns={columns} rows={rows} rowKey={(r) => r.email} loading={loading} error={error} onRetry={load}
+        searchText={(r) => `${name(r)} ${r.email} ${r.church || ''}`} searchPlaceholder="Search name, email or church"
+        initialSort={{ id: 'rank', dir: 'asc' }} storageKey="leaderboard"
+        empty={rows.length === 0
+          ? { icon: Trophy, title: 'No scores yet', description: 'Learners appear here once they finish a lesson quiz in the app.' }
+          : { icon: Trophy, title: 'No learners match', description: 'Try another name, email or church.' }} />
+    </Page>
   );
 }
