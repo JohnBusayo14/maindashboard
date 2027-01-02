@@ -7,6 +7,7 @@
 // search/sort yourself (onSearch, rows already filtered).
 //
 // rowActions(row) → [{ label, icon, onSelect, to, danger }]   (the "…" menu)
+// rowLabel(row)   → a name for the row, so its menu reads "Actions for …"
 // bulkActions     → [{ label, icon, danger, onRun(selectedRows) }]
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, MoreHorizontal, Search, X } from 'lucide-react';
@@ -22,7 +23,7 @@ export default function DataTable({
   loading = false, error, onRetry,
   searchText, searchPlaceholder = 'Search', onSearch, searchValue,
   filters, toolbar, pageSize = 25, server,
-  rowActions, bulkActions, onRowClick,
+  rowActions, rowLabel, bulkActions, onRowClick,
   empty = {}, storageKey, initialSort, dense = false,
 }) {
   const [q, setQ] = useState('');
@@ -186,7 +187,7 @@ export default function DataTable({
                   ))}
                   {rowActions && (
                     <td className="px-1 text-right sm:px-3">
-                      <RowMenu items={rowActions(r)} />
+                      <RowMenu items={rowActions(r)} name={rowLabel?.(r)} />
                     </td>
                   )}
                 </tr>
@@ -210,12 +211,12 @@ export default function DataTable({
   );
 }
 
-function RowMenu({ items }) {
+function RowMenu({ items, name }) {
   const list = (items || []).filter(Boolean);
   if (!list.length) return null;
   return (
-    <Menu label="Row actions" width="w-48" trigger={(p) => (
-      <button {...p} className="btn-icon" aria-label="Row actions"><MoreHorizontal className="h-4 w-4" /></button>
+    <Menu label={name ? `Actions for ${name}` : 'Row actions'} width="w-48" trigger={(p) => (
+      <button {...p} className="btn-icon" aria-label={name ? `Actions for ${name}` : 'Row actions'}><MoreHorizontal className="h-4 w-4" /></button>
     )}>
       {list.map((it) => <MenuItem key={it.label} icon={it.icon} onSelect={it.onSelect} to={it.to} danger={it.danger} disabled={it.disabled} hint={it.hint}>{it.label}</MenuItem>)}
     </Menu>
