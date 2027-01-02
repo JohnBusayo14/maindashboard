@@ -2,7 +2,7 @@
 // (value + onChange) or links (each tab has `to`). Arrow keys move between tabs.
 import { NavLink } from 'react-router-dom';
 
-const base = 'relative -mb-px inline-flex h-10 items-center gap-2 whitespace-nowrap border-b-2 px-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-t';
+const base = 'relative inline-flex h-10 items-center gap-2 whitespace-nowrap border-b-2 px-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-t';
 const on  = 'border-ink text-ink';
 const off = 'border-transparent text-zinc-500 hover:text-ink';
 
@@ -15,7 +15,7 @@ export default function Tabs({ tabs, value, onChange, label = 'Sections', classN
   // Tabs that are links are navigation (aria-current), not an ARIA tablist.
   if (tabs.some((t) => t.to)) {
     return (
-      <nav aria-label={label} className={`flex gap-5 overflow-x-auto border-b border-zinc-200 ${className}`}>
+      <nav aria-label={label} className={`flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_rgb(var(--line))] [scrollbar-width:none] ${className}`}>
         {tabs.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className={({ isActive }) => `${base} ${isActive ? on : off}`}>
             {t.label}<Count n={t.count} />
@@ -33,7 +33,7 @@ export default function Tabs({ tabs, value, onChange, label = 'Sections', classN
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown}
-      className={`flex gap-5 overflow-x-auto border-b border-zinc-200 ${className}`}>
+      className={`flex gap-5 overflow-x-auto shadow-[inset_0_-1px_0_rgb(var(--line))] [scrollbar-width:none] ${className}`}>
       {tabs.map((t) => (
         <button key={t.id} type="button" role="tab" aria-selected={value === t.id} tabIndex={value === t.id ? 0 : -1}
           onClick={() => onChange(t.id)} className={`${base} ${value === t.id ? on : off}`}>

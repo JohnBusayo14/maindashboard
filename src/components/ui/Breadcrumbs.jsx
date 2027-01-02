@@ -9,15 +9,16 @@ const CrumbCtx = createContext({ extra: null, setExtra: () => {} });
 
 export function CrumbProvider({ children }) {
   const [extra, setExtra] = useState(null);
-  const { pathname } = useLocation();
-  useEffect(() => { setExtra(null); }, [pathname]);
   return <CrumbCtx.Provider value={{ extra, setExtra }}>{children}</CrumbCtx.Provider>;
 }
 
 /** Adds a last crumb (e.g. the title of the record on screen). */
 export function useCrumb(label) {
   const { setExtra } = useContext(CrumbCtx);
-  useEffect(() => { setExtra(label || null); }, [label, setExtra]);
+  useEffect(() => {
+    setExtra(label || null);
+    return () => setExtra(null);   // the crumb leaves with the page that set it
+  }, [label, setExtra]);
 }
 
 const groupFirst = (parent) => {
@@ -44,7 +45,7 @@ export default function Breadcrumbs() {
       <ol className="flex min-w-0 items-center gap-1 text-[13px] text-zinc-500">
         {trail.map((c, i) => (
           <li key={`${c.label}-${i}`} className={`flex min-w-0 items-center gap-1 ${i < last - 1 ? 'hidden sm:flex' : ''}`}>
-            {i > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />}
+            {i > 0 && <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-zinc-400 ${i === last - 1 ? 'hidden sm:block' : ''}`} aria-hidden="true" />}
             {i === last
               ? <span aria-current="page" className="truncate font-medium text-ink">{c.label}</span>
               : c.to ? <Link to={c.to} className="truncate rounded hover:text-ink">{c.label}</Link>

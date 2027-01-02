@@ -1,15 +1,15 @@
 // components/EntryFormModal.jsx
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared book-entry editor. Used by:
-//   • BookEntries.jsx (per-book entry CRUD)
-//   • BookManage.jsx  (rich book editor with metadata + search)
+//   • pages/book/BookContent.jsx (a book’s sections)
+//   Opens as a side sheet over the list.
 //
 // Maps directly to the book_entries columns. Submits to
 // POST /api/admin/books/:id/entries which is upsert by (entry_number, type).
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { useState } from 'react';
-import Modal from './Modal.jsx';
+import Modal from './ui/Sheet.jsx';
 import TranslationFields, { compactTranslations } from './TranslationFields.jsx';
 
 export const ENTRY_TYPES = [
@@ -90,9 +90,9 @@ export default function EntryFormModal({ book, initial, onClose, onSaved, req, t
 
   return (
     <Modal open onClose={onClose}
-      title={isEdit ? `Edit section ${initial.entry_number} (${initial.entry_type})` : 'Add section'}
+      title={isEdit ? `${ENTRY_TYPES.find((t) => t.value === initial.entry_type)?.label || 'Section'} ${initial.entry_number}` : 'Add section'}
       sub={`In ${book?.title || ''}`}
-      size="lg"
+      size="xl"
       footer={
         <>
           <button onClick={onClose} className="btn-ghost">Cancel</button>

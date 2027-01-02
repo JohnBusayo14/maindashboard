@@ -9,24 +9,10 @@ import { makeReq } from '../../api.js';
 import { useToast } from '../../components/Toast.jsx';
 import { useConfirm } from '../../components/ui/ConfirmDialog.jsx';
 import SettingsCard from '../../components/ui/SettingsCard.jsx';
-import Switch from '../../components/ui/Switch.jsx';
+import { SwitchRow } from '../../components/ui/Switch.jsx';
 import EmptyState from '../../components/ui/EmptyState.jsx';
 import Skeleton from '../../components/ui/Skeleton.jsx';
 import { fmtDateTime } from '../../components/ui/format.js';
-
-function SwitchRow({ id, label, on, onChange, children, disabled }) {
-  return (
-    <div className="flex items-start justify-between gap-6 rounded-md border border-zinc-200 px-4 py-3">
-      <div className="min-w-0">
-        <label htmlFor={id} className="text-sm font-medium text-ink">
-          {label} · <span className={on ? 'text-brand-700' : 'text-zinc-500'}>{on ? 'On' : 'Off'}</span>
-        </label>
-        <div className="mt-0.5 text-[13px] text-zinc-500">{children}</div>
-      </div>
-      <Switch id={id} on={on} onChange={onChange} disabled={disabled} />
-    </div>
-  );
-}
 
 export default function General() {
   const { api, key } = useAuth();

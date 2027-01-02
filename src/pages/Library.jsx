@@ -31,7 +31,6 @@ export default function Library() {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(null);
   const [switching, setSwitching] = useState({});
   const creating = params.get('new') === '1';
 
@@ -95,15 +94,15 @@ export default function Library() {
         onRowClick={(b) => nav(contentPath(b))}
         rowActions={(b) => [
           { label: 'Open content', icon: FileText, to: contentPath(b) },
-          { label: 'Book settings', icon: Settings2, onSelect: () => setEditing(b) },
+          { label: 'Book settings', icon: Settings2, to: `/library/${b.id}/settings` },
         ]}
         empty={{ icon: BookMarked, title: 'No books yet', description: 'Create the first book, then add its entries.',
           action: <button type="button" className="btn-primary btn-sm" onClick={() => setParams({ new: '1' })}><Plus className="h-3.5 w-3.5" /> New book</button> }} />
 
-      {(creating || editing) && (
-        <BookFormModal initial={editing} req={req} toast={toast}
-          onClose={() => { setEditing(null); if (creating) setParams({}); }}
-          onSaved={() => { setEditing(null); if (creating) setParams({}); load(); }} />
+      {creating && (
+        <BookFormModal req={req} toast={toast}
+          onClose={() => setParams({})}
+          onSaved={(b) => { setParams({}); if (b?.id) nav(contentPath(b)); else load(); }} />
       )}
     </Page>
   );

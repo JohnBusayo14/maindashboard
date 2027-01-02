@@ -25,8 +25,7 @@ import Translations from './pages/Translations.jsx';
 import Leaderboard  from './pages/Leaderboard.jsx';
 import Approvals    from './pages/Approvals.jsx';
 import Churches     from './pages/Churches.jsx';
-import BookEntries  from './pages/BookEntries.jsx';
-import BookManage   from './pages/BookManage.jsx';
+import BookPage from './pages/book/BookPage.jsx';
 import Videos       from './pages/Videos.jsx';
 import VictoryMonth       from './pages/victory/VictoryMonth.jsx';
 import VictoryDayEditor   from './pages/victory/VictoryDayEditor.jsx';
@@ -68,8 +67,9 @@ export default function App() {
 
         {/* Content */}
         <Route path="library"                  element={<Library />} />
-        <Route path="library/:bookId"          element={<BookManage />} />
-        <Route path="library/:bookId/entries"  element={<BookEntries />} />
+        <Route path="library/:bookId"          element={<BookPage />} />
+        <Route path="library/:bookId/settings" element={<BookPage tab="settings" />} />
+        <Route path="library/:bookId/entries"  element={<Moved to="/library/:bookId" />} />
         <Route path="sunday-school"            element={<Navigate to="/sunday-school/units" replace />} />
         <Route path="sunday-school/units"      element={<Units />} />
         <Route path="sunday-school/lessons"    element={<Lessons />} />
@@ -126,7 +126,7 @@ export default function App() {
         <Route path="bible-verses" element={<Navigate to="/sunday-school/verses" replace />} />
         <Route path="books"                 element={<Navigate to="/library" replace />} />
         <Route path="books/:bookId/manage"  element={<Moved to="/library/:bookId" />} />
-        <Route path="books/:bookId/entries" element={<Moved to="/library/:bookId/entries" />} />
+        <Route path="books/:bookId/entries" element={<Moved to="/library/:bookId" />} />
         <Route path="victory"               element={<Navigate to="/prayer-bulletin" replace />} />
         <Route path="victory/day/:dayId"    element={<Moved to="/prayer-bulletin/day/:dayId" />} />
         <Route path="victory/vigil/:vigilId" element={<Moved to="/prayer-bulletin/vigil/:vigilId" />} />
