@@ -68,11 +68,11 @@ export default function SubscriptionsPanel({ req }) {
   const t = data?.totals || {};
 
   return (
-    <section className="mt-4 card p-5" aria-labelledby="subs-panel-title">
+    <section className="mt-6 card p-5" aria-labelledby="subs-panel-title">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="subs-panel-title" className="text-[15px] font-semibold text-ink">Subscriptions</h2>
-          <p className="mt-0.5 text-xs text-zinc-500">
+          <h2 id="subs-panel-title" className="text-base font-semibold tracking-tight text-ink">Subscriptions</h2>
+          <p className="mt-0.5 text-[13px] text-zinc-500">
             {state === 'ready'
               ? `${fmt(t.active_subscribers)} people hold something now · ${fmt(t.active_premium)} Premium (no ads) · ${fmt(t.active_class_holders)} with a class · ${fmt(t.active_book_holders)} with a book`
               : 'Each product is counted on its own. Premium only removes ads.'}
@@ -87,7 +87,7 @@ export default function SubscriptionsPanel({ req }) {
               </button>
             ))}
           </div>
-          <Link to="/subscribers" className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-600 hover:text-brand-700">
+          <Link to="/subscribers" className="inline-flex items-center gap-0.5 text-[13px] font-medium text-brand-600 hover:underline">
             Subscribers <ArrowUpRight className="h-3 w-3" />
           </Link>
         </div>
@@ -127,7 +127,7 @@ function ProductBars({ products, max }) {
           if (!rows.length) return null;
           return (
             <div key={g.title}>
-              <div className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-zinc-400">{g.title}</div>
+              <div className="mb-1.5 text-[12px] font-medium text-zinc-500">{g.title}</div>
               <ul className="flex flex-col gap-1">
                 {rows.map((p) => {
                   const active = Number(p.active) || 0;
@@ -143,7 +143,7 @@ function ProductBars({ products, max }) {
                         <span className={`text-xs font-semibold tabular ${active ? 'text-ink' : 'text-zinc-400'}`}>{fmt(active)}</span>
                       </span>
                       {tip === p.product && (
-                        <span role="tooltip" className="pointer-events-none absolute right-1 top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[11px] text-white shadow-lg">
+                        <span role="tooltip" className="pointer-events-none absolute right-1 top-1/2 z-10 -translate-y-1/2 whitespace-nowrap rounded-md bg-tooltip px-2 py-1 text-[11px] text-white shadow-overlay">
                           {fmt(active)} now · {fmt(p.total)} ever held
                         </span>
                       )}
@@ -184,8 +184,8 @@ function StartedChart({ points, step, total, label }) {
           onMouseLeave={() => setHover(null)}>
           {ticks.map((v) => (
             <g key={v}>
-              <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="#E4E4E7" strokeWidth="1" />
-              <text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" fill="#71717A">{fmt(v)}</text>
+              <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="stroke-zinc-200" strokeWidth="1" />
+              <text x={L - 6} y={y(v) + 3} textAnchor="end" fontSize="10" className="fill-zinc-500">{fmt(v)}</text>
             </g>
           ))}
           {points.map((p, i) => {
@@ -195,21 +195,21 @@ function StartedChart({ points, step, total, label }) {
             const r = Math.min(4, bw / 2, hgt);
             return (
               <g key={i} onMouseEnter={() => setHover(i)}>
-                <rect x={L + i * band} y={T} width={band} height={H - T - B} fill={hover === i ? '#F4F4F5' : 'transparent'} />
+                <rect x={L + i * band} y={T} width={band} height={H - T - B} className={hover === i ? 'fill-zinc-100' : 'fill-transparent'} />
                 {p.n > 0 && (
                   <path fill={BAR}
                     d={`M${x},${H - B} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${H - B} Z`} />
                 )}
                 {i % labelEvery === 0 && (
-                  <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize="10" fill="#71717A">{shortDate(p.start)}</text>
+                  <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize="10" className="fill-zinc-500">{shortDate(p.start)}</text>
                 )}
               </g>
             );
           })}
-          <line x1={L} x2={W - R} y1={H - B} y2={H - B} stroke="#D4D4D8" strokeWidth="1" />
+          <line x1={L} x2={W - R} y1={H - B} y2={H - B} className="stroke-zinc-300" strokeWidth="1" />
         </svg>
         {h && (
-          <div role="tooltip" className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[11px] text-white shadow-lg"
+          <div role="tooltip" className="pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-md bg-tooltip px-2 py-1 text-[11px] text-white shadow-overlay"
             style={{ left: `${((L + hover * band + band / 2) / W) * 100}%`, transform: 'translateX(-50%)' }}>
             {range(h)}: <b>{fmt(h.n)}</b> new
           </div>

@@ -4,8 +4,9 @@ import AppShell from './components/ui/AppShell.jsx';
 import SettingsLayout from './components/ui/SettingsLayout.jsx';
 import Library      from './pages/Library.jsx';
 import Connection   from './pages/settings/Connection.jsx';
+import General      from './pages/settings/General.jsx';
 import Login        from './pages/Login.jsx';
-import Dashboard    from './pages/Dashboard.jsx';
+import Overview     from './pages/Overview.jsx';
 import Units        from './pages/Units.jsx';
 import Lessons      from './pages/Lessons.jsx';
 import Quizzes      from './pages/Quizzes.jsx';
@@ -63,7 +64,7 @@ export default function App() {
           </Guard>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route index element={<Overview />} />
 
         {/* Content */}
         <Route path="library"                  element={<Library />} />
@@ -112,7 +113,8 @@ export default function App() {
 
         {/* Settings */}
         <Route path="settings" element={<SettingsLayout />}>
-          <Route index             element={<Navigate to="/settings/connection" replace />} />
+          <Route index             element={<Navigate to="/settings/general" replace />} />
+          <Route path="general"    element={<General />} />
           <Route path="connection" element={<Connection />} />
         </Route>
 

@@ -37,6 +37,7 @@ export default function Breadcrumbs() {
   trail.push({ label: page.label, to: page.to });
   if (extra) trail.push({ label: extra });
   const last = trail.length - 1;
+  if (!last) return null;   // a top-level page: the title says it all
 
   return (
     <nav aria-label="Breadcrumb" className="min-w-0">
