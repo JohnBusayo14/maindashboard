@@ -17,8 +17,7 @@ import Pricing      from './pages/Pricing.jsx';
 import BankTransfers from './pages/BankTransfers.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Subscribers  from './pages/Subscribers.jsx';
-import Accounts     from './pages/Accounts.jsx';
-import Users        from './pages/Users.jsx';
+import Users, { UsersActivity } from './pages/Users.jsx';
 import Rewards      from './pages/Rewards.jsx';
 import QuarterInfo  from './pages/QuarterInfo.jsx';
 import Translations from './pages/Translations.jsx';
@@ -95,7 +94,7 @@ export default function App() {
 
         {/* People */}
         <Route path="users"        element={<Users />} />
-        <Route path="accounts"     element={<Accounts />} />
+        <Route path="users/activity" element={<UsersActivity />} />
         <Route path="churches"     element={<Churches />} />
         <Route path="approvals"    element={<Approvals />} />
         <Route path="assemblies"   element={<Assemblies />} />
@@ -124,6 +123,7 @@ export default function App() {
         <Route path="quizzes"      element={<Navigate to="/sunday-school/quizzes" replace />} />
         <Route path="quarter-info" element={<Navigate to="/sunday-school/quarters" replace />} />
         <Route path="bible-verses" element={<Navigate to="/sunday-school/verses" replace />} />
+        <Route path="accounts"     element={<Navigate to="/users" replace />} />
         <Route path="books"                 element={<Navigate to="/library" replace />} />
         <Route path="books/:bookId/manage"  element={<Moved to="/library/:bookId" />} />
         <Route path="books/:bookId/entries" element={<Moved to="/library/:bookId" />} />

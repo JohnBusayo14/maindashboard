@@ -3,7 +3,7 @@
 // three. `badge` names a pending-work counter from usePending().
 import {
   LayoutGrid, Library, BookOpen, Flame, Music2, BookCopy, GraduationCap, Gamepad2,
-  Clapperboard, Languages, Users, KeyRound, Building2, ShieldCheck, MapPin, CreditCard,
+  Clapperboard, Languages, Users, Building2, ShieldCheck, MapPin, CreditCard,
   Landmark, DollarSign, Megaphone, Bell, Gift, Trophy, Settings, PlugZap, SlidersHorizontal,
 } from 'lucide-react';
 
@@ -40,7 +40,6 @@ export const NAV = [
   ]},
   { label: 'People', items: [
     { to: '/users',      icon: Users,       label: 'Users' },
-    { to: '/accounts',   icon: KeyRound,    label: 'Passwords & devices' },
     { to: '/churches',   icon: Building2,   label: 'Churches' },
     { to: '/approvals',  icon: ShieldCheck, label: 'Approvals', badge: 'applications' },
     { to: '/assemblies', icon: MapPin,      label: 'Local assemblies', badge: 'updates' },
